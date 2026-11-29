@@ -1,0 +1,105 @@
+<section class="queue-page">
+  <div class="queue-header">
+    <div>
+      <h2>Approver Decision Queue</h2>
+      <p class="queue-subtitle">Review KYC and credit score results before approving or rejecting</p>
+    </div>
+
+    <mat-form-field appearance="outline" class="status-filter">
+      <mat-label>Status</mat-label>
+      <mat-select [value]="statusFilter()" (valueChange)="onStatusChange($event)">
+        <mat-option [value]="null">All</mat-option>
+        @for (status of statuses; track status) {
+          <mat-option [value]="status">{{ status }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+  </div>
+
+  <mat-card appearance="outlined">
+    @if (loading()) {
+      <div class="table-loading">
+        <mat-spinner diameter="28" />
+      </div>
+    }
+
+    <div class="table-wrapper">
+      <table mat-table [dataSource]="applications()">
+        <ng-container matColumnDef="applicationNumber">
+          <th mat-header-cell *matHeaderCellDef>Application #</th>
+          <td mat-cell *matCellDef="let app">{{ app.applicationNumber }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="productName">
+          <th mat-header-cell *matHeaderCellDef>Product</th>
+          <td mat-cell *matCellDef="let app">{{ app.productName }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="requestedAmount">
+          <th mat-header-cell *matHeaderCellDef>Amount</th>
+          <td mat-cell *matCellDef="let app">{{ app.requestedAmount | number: '1.2-2' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="kycResult">
+          <th mat-header-cell *matHeaderCellDef>KYC</th>
+          <td mat-cell *matCellDef="let app">{{ app.kycResult ?? '—' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="creditScore">
+          <th mat-header-cell *matHeaderCellDef>Credit Score</th>
+          <td mat-cell *matCellDef="let app">{{ app.creditScore ?? '—' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef>Status</th>
+          <td mat-cell *matCellDef="let app">
+            <app-loan-status-chip [status]="app.status" />
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef>Actions</th>
+          <td mat-cell *matCellDef="let app" class="row-actions">
+            @if (app.status === 'UNDER_REVIEW') {
+              <button
+                mat-button
+                color="primary"
+                type="button"
+                (click)="openDecisionDialog(app, 'APPROVE')"
+              >
+                Approve
+              </button>
+              <button
+                mat-button
+                color="warn"
+                type="button"
+                (click)="openDecisionDialog(app, 'REJECT')"
+              >
+                Reject
+              </button>
+            } @else {
+              <span>—</span>
+            }
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+
+        <tr class="mat-row" *matNoDataRow>
+          <td class="mat-cell empty-cell" [attr.colspan]="displayedColumns.length">
+            No loan applications match the selected filter.
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <mat-paginator
+      [length]="totalElements()"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      [pageSizeOptions]="[5, 10, 20]"
+      (page)="onPageChange($event)"
+    />
+  </mat-card>
+</section>

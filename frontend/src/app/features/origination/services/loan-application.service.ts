@@ -36,6 +36,18 @@ export class LoanApplicationService {
     return this.http.post<LoanApplication>(`${this.baseUrl}/${id}/submit`, {});
   }
 
+  startReview(id: number): Observable<LoanApplication> {
+    return this.http.post<LoanApplication>(`${this.baseUrl}/${id}/start-review`, {});
+  }
+
+  approve(id: number): Observable<LoanApplication> {
+    return this.http.post<LoanApplication>(`${this.baseUrl}/${id}/approve`, {});
+  }
+
+  reject(id: number, reason: string): Observable<LoanApplication> {
+    return this.http.post<LoanApplication>(`${this.baseUrl}/${id}/reject`, { reason });
+  }
+
   getById(id: number): Observable<LoanApplication> {
     return this.http.get<LoanApplication>(`${this.baseUrl}/${id}`);
   }

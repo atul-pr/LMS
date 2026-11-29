@@ -1,0 +1,76 @@
+<section class="detail-page">
+  <div class="detail-nav">
+    <a mat-button routerLink="/origination/officer/queue">&larr; Back to Review Queue</a>
+  </div>
+
+  @if (loading()) {
+    <div class="detail-loading">
+      <mat-spinner diameter="32" />
+    </div>
+  } @else if (application(); as app) {
+    <mat-card appearance="outlined">
+      <mat-card-header class="detail-header">
+        <div>
+          <mat-card-title>{{ app.applicationNumber }} — {{ app.productName }}</mat-card-title>
+          <mat-card-subtitle>Customer ID: {{ app.customerId }} &bull; Product: {{ app.productCode }}</mat-card-subtitle>
+        </div>
+        <app-loan-status-chip [status]="app.status" />
+      </mat-card-header>
+
+      <mat-card-content class="detail-grid">
+        <div><strong>Requested Amount:</strong> {{ app.requestedAmount | number: '1.2-2' }}</div>
+        <div><strong>Tenure:</strong> {{ app.tenureMonths }} months</div>
+        <div><strong>Proposed Rate:</strong> {{ app.proposedInterestRate }}% p.a.</div>
+        <div><strong>Purpose:</strong> {{ app.purpose }}</div>
+        <div><strong>KYC Result:</strong> {{ app.kycResult ?? 'Not checked yet' }}</div>
+        <div><strong>Credit Score:</strong> {{ app.creditScore ?? 'Not evaluated yet' }}</div>
+        @if (app.rejectionReason) {
+          <div class="detail-full"><strong>Rejection Reason:</strong> {{ app.rejectionReason }}</div>
+        }
+      </mat-card-content>
+
+      @if (app.status === 'SUBMITTED') {
+        <mat-card-actions align="end">
+          <button
+            mat-flat-button
+            color="primary"
+            type="button"
+            [disabled]="startingReview()"
+            (click)="startReview()"
+          >
+            @if (startingReview()) {
+              Starting Review...
+            } @else {
+              Start Review
+            }
+          </button>
+        </mat-card-actions>
+      }
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>Audit Timeline</mat-card-title>
+      </mat-card-header>
+      <mat-card-content>
+        @if (history().length === 0) {
+          <p>No transitions recorded yet.</p>
+        } @else {
+          <ul class="history-list">
+            @for (entry of history(); track entry.id) {
+              <li>
+                <strong>{{ entry.action }}</strong>
+                <span>({{ entry.oldValue }} &rarr; {{ entry.newValue }})</span>
+                <small>{{ entry.createdAt | date: 'medium' }}</small>
+              </li>
+            }
+          </ul>
+        }
+      </mat-card-content>
+    </mat-card>
+  } @else {
+    <mat-card appearance="outlined">
+      <mat-card-content>Loan application not found.</mat-card-content>
+    </mat-card>
+  }
+</section>

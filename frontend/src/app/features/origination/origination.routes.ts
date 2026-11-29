@@ -19,6 +19,31 @@ export const ORIGINATION_ROUTES: Routes = [
       ),
   },
   {
+    path: 'officer/queue',
+    canActivate: [roleGuard],
+    data: { roles: ['LOAN_OFFICER'] },
+    loadComponent: () =>
+      import('./pages/officer-queue/officer-queue.page').then((m) => m.OfficerQueuePageComponent),
+  },
+  {
+    path: 'officer/applications/:id',
+    canActivate: [roleGuard],
+    data: { roles: ['LOAN_OFFICER'] },
+    loadComponent: () =>
+      import('./pages/officer-application-detail/officer-application-detail.page').then(
+        (m) => m.OfficerApplicationDetailPageComponent
+      ),
+  },
+  {
+    path: 'approver/queue',
+    canActivate: [roleGuard],
+    data: { roles: ['APPROVER'] },
+    loadComponent: () =>
+      import('./pages/approver-queue/approver-queue.page').then(
+        (m) => m.ApproverQueuePageComponent
+      ),
+  },
+  {
     path: '',
     pathMatch: 'full',
     redirectTo: 'applications',

@@ -1,0 +1,262 @@
+package com.rinkosh.lms.origination.service;
+
+import com.rinkosh.lms.auth.security.AuthPrincipal;
+import com.rinkosh.lms.common.dto.PagedResponse;
+import com.rinkosh.lms.common.exception.BadRequestException;
+import com.rinkosh.lms.common.exception.NotFoundException;
+import com.rinkosh.lms.customer.service.CustomerQueryService;
+import com.rinkosh.lms.customer.service.CustomerQueryService.CustomerSummary;
+import com.rinkosh.lms.origination.dto.CreateLoanApplicationDraftRequest;
+import com.rinkosh.lms.origination.dto.LoanApplicationResponse;
+import com.rinkosh.lms.origination.dto.UpdateLoanApplicationDraftRequest;
+import com.rinkosh.lms.origination.entity.LoanApplication;
+import com.rinkosh.lms.origination.entity.LoanProduct;
+import com.rinkosh.lms.origination.entity.LoanProductStatus;
+import com.rinkosh.lms.origination.repository.LoanApplicationRepository;
+import com.rinkosh.lms.origination.repository.LoanProductRepository;
+import com.rinkosh.lms.origination.statemachine.InvalidStateTransitionException;
+import com.rinkosh.lms.origination.statemachine.LoanApplicationStateMachine;
+import com.rinkosh.lms.origination.statemachine.LoanApplicationStatus;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Set;
+import java.util.UUID;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.domain.Specification;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class LoanApplicationService {
+
+    private static final Set<String> STAFF_ROLES = Set.of("LOAN_OFFICER", "APPROVER", "ADMIN");
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "createdAt",
+            "updatedAt",
+            "submittedAt",
+            "requestedAmount",
+            "status"
+    );
+
+    private final LoanApplicationRepository loanApplicationRepository;
+    private final LoanProductRepository loanProductRepository;
+    private final CustomerQueryService customerQueryService;
+    private final LoanApplicationStateMachine stateMachine;
+    private final Clock clock;
+
+    @Transactional
+    public LoanApplicationResponse createDraft(AuthPrincipal principal, CreateLoanApplicationDraftRequest request) {
+        CustomerSummary customer = requireCustomerForUser(principal.userId());
+        LoanProduct product = requireActiveProduct(request.productId());
+        BigDecimal normalizedAmount = request.requestedAmount().setScale(2, RoundingMode.HALF_EVEN);
+        validateProductLimits(product, normalizedAmount, request.tenureMonths());
+
+        Instant now = Instant.now(clock);
+        String applicationNumber = generateApplicationNumber();
+        LoanApplication application = new LoanApplication(
+                applicationNumber,
+                customer.id(),
+                product,
+                normalizedAmount,
+                request.tenureMonths(),
+                request.purpose().trim(),
+                now
+        );
+        return toResponse(loanApplicationRepository.save(application));
+    }
+
+    @Transactional
+    public LoanApplicationResponse updateDraft(
+            Long id,
+            AuthPrincipal principal,
+            UpdateLoanApplicationDraftRequest request
+    ) {
+        LoanApplication application = requireApplication(id);
+        CustomerSummary callerCustomer = requireCustomerForUser(principal.userId());
+        verifyCustomerOwnership(application, callerCustomer);
+
+        if (application.getStatus() != LoanApplicationStatus.DRAFT) {
+            throw new InvalidStateTransitionException(
+                    "Only DRAFT applications can be edited; current status is " + application.getStatus()
+            );
+        }
+        if (request.version() != null && !request.version().equals(application.getVersion())) {
+            throw new ObjectOptimisticLockingFailureException(LoanApplication.class, id);
+        }
+
+        LoanProduct product = requireActiveProduct(request.productId());
+        BigDecimal normalizedAmount = request.requestedAmount().setScale(2, RoundingMode.HALF_EVEN);
+        validateProductLimits(product, normalizedAmount, request.tenureMonths());
+
+        application.updateDraft(
+                product,
+                normalizedAmount,
+                request.tenureMonths(),
+                request.purpose().trim(),
+                Instant.now(clock)
+        );
+        return toResponse(loanApplicationRepository.save(application));
+    }
+
+    @Transactional
+    public LoanApplicationResponse submit(Long id, AuthPrincipal principal) {
+        LoanApplication application = requireApplication(id);
+        CustomerSummary callerCustomer = requireCustomerForUser(principal.userId());
+        verifyCustomerOwnership(application, callerCustomer);
+
+        stateMachine.validateTransition(application.getStatus(), LoanApplicationStatus.SUBMITTED, principal.roles());
+        validateProductLimits(
+                application.getProduct(),
+                application.getRequestedAmount(),
+                application.getTenureMonths()
+        );
+
+        application.markSubmitted(Instant.now(clock));
+        return toResponse(loanApplicationRepository.save(application));
+    }
+
+    @Transactional
+    public LoanApplicationResponse startReview(Long id, AuthPrincipal principal) {
+        LoanApplication application = requireApplication(id);
+        stateMachine.validateTransition(application.getStatus(), LoanApplicationStatus.UNDER_REVIEW, principal.roles());
+        application.markUnderReview(principal.userId(), Instant.now(clock));
+        return toResponse(loanApplicationRepository.save(application));
+    }
+
+    @Transactional
+    public LoanApplicationResponse approve(Long id, AuthPrincipal principal) {
+        LoanApplication application = requireApplication(id);
+        stateMachine.validateTransition(application.getStatus(), LoanApplicationStatus.APPROVED, principal.roles());
+        application.markApproved(principal.userId(), Instant.now(clock));
+        return toResponse(loanApplicationRepository.save(application));
+    }
+
+    @Transactional
+    public LoanApplicationResponse reject(Long id, AuthPrincipal principal, String reason) {
+        LoanApplication application = requireApplication(id);
+        stateMachine.validateTransition(application.getStatus(), LoanApplicationStatus.REJECTED, principal.roles());
+        application.markRejected(principal.userId(), reason.trim(), Instant.now(clock));
+        return toResponse(loanApplicationRepository.save(application));
+    }
+
+    @Transactional(readOnly = true)
+    public LoanApplicationResponse getById(Long id, AuthPrincipal principal) {
+        LoanApplication application = requireApplication(id);
+        if (!isStaff(principal)) {
+            CustomerSummary callerCustomer = requireCustomerForUser(principal.userId());
+            verifyCustomerOwnership(application, callerCustomer);
+        }
+        return toResponse(application);
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<LoanApplicationResponse> list(
+            AuthPrincipal principal,
+            LoanApplicationStatus statusFilter,
+            Pageable pageable
+    ) {
+        validateSortFields(pageable);
+        Specification<LoanApplication> spec = Specification.where(null);
+
+        if (!isStaff(principal)) {
+            CustomerSummary callerCustomer = requireCustomerForUser(principal.userId());
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("customerId"), callerCustomer.id()));
+        }
+        if (statusFilter != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("status"), statusFilter));
+        }
+
+        Page<LoanApplicationResponse> page = loanApplicationRepository.findAll(spec, pageable).map(this::toResponse);
+        return PagedResponse.from(page);
+    }
+
+    private void validateSortFields(Pageable pageable) {
+        pageable.getSort().forEach(order -> {
+            if (!ALLOWED_SORT_FIELDS.contains(order.getProperty())) {
+                throw new BadRequestException("INVALID_SORT_FIELD", "Unsupported sort field: " + order.getProperty());
+            }
+        });
+    }
+
+    private void validateProductLimits(LoanProduct product, BigDecimal amount, Integer tenureMonths) {
+        if (!product.isActive()) {
+            throw new BadRequestException("INACTIVE_PRODUCT", "Selected loan product is not active");
+        }
+        if (amount.compareTo(product.getMinAmount()) < 0 || amount.compareTo(product.getMaxAmount()) > 0) {
+            throw new BadRequestException(
+                    "PRODUCT_LIMIT_VIOLATION",
+                    "Requested amount %s must be between %s and %s"
+                            .formatted(amount, product.getMinAmount(), product.getMaxAmount())
+            );
+        }
+        if (tenureMonths < product.getMinTenureMonths() || tenureMonths > product.getMaxTenureMonths()) {
+            throw new BadRequestException(
+                    "PRODUCT_LIMIT_VIOLATION",
+                    "Tenure %d months must be between %d and %d months"
+                            .formatted(tenureMonths, product.getMinTenureMonths(), product.getMaxTenureMonths())
+            );
+        }
+    }
+
+    private CustomerSummary requireCustomerForUser(Long userId) {
+        return customerQueryService.findByUserId(userId)
+                .orElseThrow(() -> new BadRequestException(
+                        "CUSTOMER_PROFILE_REQUIRED",
+                        "Customer profile must be created before managing loan applications"
+                ));
+    }
+
+    private LoanProduct requireActiveProduct(Long productId) {
+        return loanProductRepository.findByIdAndStatus(productId, LoanProductStatus.ACTIVE)
+                .orElseThrow(() -> new NotFoundException("Active loan product not found: " + productId));
+    }
+
+    private LoanApplication requireApplication(Long id) {
+        return loanApplicationRepository.findWithProductById(id)
+                .orElseThrow(() -> new NotFoundException("Loan application not found: " + id));
+    }
+
+    private void verifyCustomerOwnership(LoanApplication application, CustomerSummary callerCustomer) {
+        if (!application.getCustomerId().equals(callerCustomer.id())) {
+            throw new AccessDeniedException("You do not have access to this loan application");
+        }
+    }
+
+    private boolean isStaff(AuthPrincipal principal) {
+        return principal.roles().stream().anyMatch(STAFF_ROLES::contains);
+    }
+
+    private String generateApplicationNumber() {
+        return "APP-" + UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase();
+    }
+
+    private LoanApplicationResponse toResponse(LoanApplication app) {
+        return new LoanApplicationResponse(
+                app.getId(),
+                app.getApplicationNumber(),
+                app.getCustomerId(),
+                app.getProduct().getId(),
+                app.getProduct().getCode(),
+                app.getProduct().getName(),
+                app.getRequestedAmount(),
+                app.getTenureMonths(),
+                app.getProposedInterestRate(),
+                app.getPurpose(),
+                app.getStatus().name(),
+                app.getReviewedBy(),
+                app.getRejectionReason(),
+                app.getSubmittedAt(),
+                app.getDecidedAt(),
+                app.getVersion(),
+                app.getCreatedAt(),
+                app.getUpdatedAt()
+        );
+    }
+}

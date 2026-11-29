@@ -1,0 +1,5 @@
+Role	Email	Password
+CUSTOMER	customer@truedue.test	TrueDueDemo!2026
+LOAN_OFFICER	officer@truedue.test	TrueDueDemo!2026
+APPROVER	approver@truedue.test	TrueDueDemo!2026
+ADMIN	admin@truedue.test	TrueDueDemo!2026

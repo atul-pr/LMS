@@ -5,7 +5,7 @@ ANALYZE loan_accounts;
 ANALYZE emi_schedule;
 ANALYZE loan_applications;
 
-\echo '=== 1. Loan List Query (customer paginated newest first) ==='
+\echo '=== 1a. Loan List Query (customer paginated newest first) ==='
 EXPLAIN (ANALYZE, BUFFERS)
 SELECT id, account_number, application_id, customer_id, product_id,
        outstanding_principal, outstanding_interest, dpd, classification, status, created_at
@@ -13,6 +13,14 @@ FROM loan_accounts
 WHERE customer_id = 10
 ORDER BY created_at DESC, id DESC
 LIMIT 20 OFFSET 0;
+
+\echo '=== 1b. Loan List Query (staff delinquent filter paginated newest first) ==='
+EXPLAIN (ANALYZE, BUFFERS)
+SELECT id, account_number, customer_id, status, created_at
+FROM loan_accounts
+WHERE status = 'DELINQUENT'
+ORDER BY created_at DESC, id DESC
+LIMIT 20;
 
 \echo '=== 2. Overdue Nightly Job Query (1,000-row keyset chunk + MIN oldest unpaid due_date) ==='
 EXPLAIN (ANALYZE, BUFFERS)

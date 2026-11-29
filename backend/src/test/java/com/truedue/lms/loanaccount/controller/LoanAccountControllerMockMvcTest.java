@@ -20,6 +20,7 @@ import com.truedue.lms.auth.security.JwtAuthenticationFilter;
 import com.truedue.lms.auth.security.SecurityConfig;
 import com.truedue.lms.auth.service.JwtService;
 import com.truedue.lms.common.config.TimeConfig;
+import com.truedue.lms.common.dto.PagedResponse;
 import com.truedue.lms.common.exception.BadRequestException;
 import com.truedue.lms.common.exception.ConflictException;
 import com.truedue.lms.common.exception.GlobalExceptionHandler;
@@ -164,6 +165,14 @@ class LoanAccountControllerMockMvcTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        when(loanAccountService.listAccounts(any(AuthPrincipal.class), eq(null), any()))
+                .thenReturn(new PagedResponse<>(List.of(sampleAccount()), 0, 20, 1L, 1, true, true));
+        mockMvc.perform(get("/api/loan-accounts")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].accountNumber").value("LN-TEST0001"))
+                .andExpect(jsonPath("$.totalElements").value(1));
     }
 
     @Test

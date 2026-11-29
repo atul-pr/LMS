@@ -1,0 +1,14 @@
+spring:
+  jpa:
+    show-sql: false
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    com.rinkosh.lms: INFO
+    org.springframework.security: WARN

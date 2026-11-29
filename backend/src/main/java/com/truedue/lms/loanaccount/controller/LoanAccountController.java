@@ -1,6 +1,7 @@
 package com.truedue.lms.loanaccount.controller;
 
 import com.truedue.lms.auth.security.AuthPrincipal;
+import com.truedue.lms.common.dto.KeysetPageResponse;
 import com.truedue.lms.common.dto.PagedResponse;
 import com.truedue.lms.loanaccount.dto.EmiScheduleItemResponse;
 import com.truedue.lms.loanaccount.dto.LoanAccountResponse;
@@ -38,6 +39,19 @@ public class LoanAccountController {
             @PageableDefault(size = 20, sort = "createdAt", direction = Sort.Direction.DESC) Pageable pageable
     ) {
         return ResponseEntity.ok(loanAccountService.listAccounts(principal, status, pageable));
+    }
+
+    @GetMapping("/cursor")
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'LOAN_OFFICER', 'APPROVER', 'ADMIN')")
+    public ResponseEntity<KeysetPageResponse<LoanAccountResponse>> listAccountsCursor(
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @RequestParam(required = false) LoanAccountStatus status,
+            @RequestParam(required = false) String cursor,
+            @RequestParam(defaultValue = "20") int size
+    ) {
+        return ResponseEntity.ok(
+                loanAccountService.listAccountsCursor(principal, status, cursor, size)
+        );
     }
 
     @GetMapping("/{id}")

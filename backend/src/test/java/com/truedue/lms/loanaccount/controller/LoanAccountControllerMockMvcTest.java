@@ -20,6 +20,7 @@ import com.truedue.lms.auth.security.JwtAuthenticationFilter;
 import com.truedue.lms.auth.security.SecurityConfig;
 import com.truedue.lms.auth.service.JwtService;
 import com.truedue.lms.common.config.TimeConfig;
+import com.truedue.lms.common.dto.KeysetPageResponse;
 import com.truedue.lms.common.dto.PagedResponse;
 import com.truedue.lms.common.exception.BadRequestException;
 import com.truedue.lms.common.exception.ConflictException;
@@ -173,6 +174,15 @@ class LoanAccountControllerMockMvcTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content[0].accountNumber").value("LN-TEST0001"))
                 .andExpect(jsonPath("$.totalElements").value(1));
+
+        when(loanAccountService.listAccountsCursor(any(AuthPrincipal.class), eq(null), eq(null), eq(20)))
+                .thenReturn(new KeysetPageResponse<>(List.of(sampleAccount()), "opaque-cursor", true, 1));
+        mockMvc.perform(get("/api/loan-accounts/cursor")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + ownerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].accountNumber").value("LN-TEST0001"))
+                .andExpect(jsonPath("$.nextCursor").value("opaque-cursor"))
+                .andExpect(jsonPath("$.hasNext").value(true));
     }
 
     @Test

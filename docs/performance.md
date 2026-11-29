@@ -53,3 +53,29 @@ Observed JDBC batch insert run (`2,000`-row chunks):
 - **`GET /api/loan-applications`** (`LoanApplicationService.list`): Uses `@EntityGraph(attributePaths = "product")` on `LoanApplicationRepository.findAll(Specification, Pageable)` so `loan_products` is fetched via SQL `JOIN` (`<= 2` statements total for a 20-item page: `SELECT` + `COUNT`, verified by `ListEndpointQueryCountTest`).
 - **`GET /api/loan-accounts`** (`LoanAccountService.listAccounts`): Returns paginated `PagedResponse<LoanAccountResponse>` backed by scalar `LoanAccount` columns with `hibernate.default_batch_fetch_size: 20` configured globally (`<= 2` SQL statements for a 20-item page, verified by `ListEndpointQueryCountTest`).
 - **`GET /api/monitoring/risky-accounts`** (`MonitoringQueryService.getRiskyAccounts`): Uses a single `JdbcTemplate` SQL CTE with `ROW_NUMBER() OVER (...)` and `COUNT(*) OVER ()` window functions (zero JPA entity loading).
+
+---
+
+## 5. Keyset (Cursor) vs. Deep `OFFSET` Pagination (`V12__loan_accounts_keyset_index.sql`)
+
+### Why Keyset Beats `OFFSET` on Large Tables
+- `LIMIT 20 OFFSET 80000` still has to scan and count through `80,020` index/heap rows only to throw the first `80,000` away (`O(offset + limit)`), degrading linearly as users page deeper (or triggering a disk-backed external sort if no matching index exists).
+- Keyset pagination (`GET /api/loan-accounts/cursor`, encoding `(createdAt, id)` in an opaque base64url cursor) translates into `WHERE created_at <= :ts AND (created_at < :ts OR id < :id) ORDER BY created_at DESC, id DESC LIMIT :size + 1`, letting PostgreSQL seek directly to the cursor position via B-Tree `Index Cond` (`O(log N + limit)`) and drop `COUNT(*)` altogether.
+
+### Real PostgreSQL 16.16 `EXPLAIN (ANALYZE, BUFFERS)` Comparison (100,000 `loan_accounts`)
+
+| Method (Page ~4,000 / Row 80,001, `LIMIT 20`) | Query Plan | Execution Time | Buffers / Disk | Rows Scanned & Discarded |
+|---|---|---:|---|---:|
+| **`OFFSET 80000` (before `V12`)** | `Seq Scan` + `Sort (external merge)` | `65.150 ms` | `2,223 hit`, `5,912 kB` temp disk | `80,000` discarded (`100,000` scanned) |
+| **`OFFSET 80000` (after `V12`)** | `Index Scan using idx_loan_accounts_created_id` | `24.092 ms` | `1,779 hit + 309 read` (`2,088`) | `80,000` discarded (`80,020` scanned) |
+| **Keyset Cursor (`created_at <= X AND (...)`, before `V12`)** | `Seq Scan` + `top-N heapsort` | `27.115 ms` | `2,229 hit` | `80,001` filtered |
+| **Keyset Cursor (`created_at <= X AND (...)`, after `V12`)** | `Index Scan using idx_loan_accounts_created_id` (`Index Cond: created_at <= ...`) | **`0.065 ms`** | **`5 hit`** (`417x` fewer buffers) | **`1` tie row** (`~370x` faster than `OFFSET`) |
+
+---
+
+## 6. Scale-Out & `k6` Load Script Status
+
+- **Container Topology:** [docker-compose.yml](file:///d:/Projects101/LMS/docker-compose.yml), [docker/nginx.conf](file:///d:/Projects101/LMS/docker/nginx.conf), and [backend/Dockerfile](file:///d:/Projects101/LMS/backend/Dockerfile) configure PostgreSQL 16 + two Spring Boot replicas (`backend-1`, `backend-2`) behind Nginx round-robin on port `8080`.
+- **Load Script:** [backend/scripts/perf/k6-loan-flow.js](file:///d:/Projects101/LMS/backend/scripts/perf/k6-loan-flow.js) exercises `POST /api/auth/login`, `GET /api/loan-accounts/cursor` (or `/api/loan-accounts?page=4000` with `USE_CURSOR=false`), and `POST /api/loan-accounts/{id}/repayments` with unique `Idempotency-Key` headers.
+- **Note on local execution:** `docker`, `nginx`, and `k6` binaries are not installed in this Windows environment, so containerized Nginx round-robin and `k6` HTTP runs were **not** executed locally and no `k6` numbers are fabricated here. Multi-instance safety relies on stateless HS256 JWT auth, PostgreSQL `SELECT ... FOR UPDATE` + `idempotency_keys` for repayments, `FOR UPDATE SKIP LOCKED` for outbox publishing, and ShedLock JDBC (`shedlock`) for the nightly job.
+

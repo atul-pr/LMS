@@ -6,6 +6,7 @@ import static org.mockito.Mockito.mock;
 import com.truedue.lms.audit.service.AuditService;
 import com.truedue.lms.auth.entity.RoleName;
 import com.truedue.lms.auth.security.AuthPrincipal;
+import com.truedue.lms.common.dto.KeysetPageResponse;
 import com.truedue.lms.common.dto.PagedResponse;
 import com.truedue.lms.common.outbox.OutboxService;
 import com.truedue.lms.customer.service.CustomerQueryService;
@@ -145,6 +146,28 @@ class ListEndpointQueryCountTest {
 
         assertThat(accountsPage.content()).hasSize(20);
         assertThat(accountQueries).isLessThanOrEqualTo(2L);
+
+        // Keyset cursor pagination executes only 1 SQL SELECT (no COUNT(*)) and walks cleanly without overlap
+        stats.clear();
+        KeysetPageResponse<LoanAccountResponse> cursorPage1 = loanAccountService.listAccountsCursor(
+                officer, null, null, 20
+        );
+        long cursorQueries = stats.getPrepareStatementCount();
+        assertThat(cursorQueries).isEqualTo(1L);
+        assertThat(cursorPage1.hasNext()).isTrue();
+        assertThat(cursorPage1.nextCursor()).isNotBlank();
+        assertThat(cursorPage1.content()).hasSize(20);
+
+        KeysetPageResponse<LoanAccountResponse> cursorPage2 = loanAccountService.listAccountsCursor(
+                officer, null, cursorPage1.nextCursor(), 20
+        );
+        assertThat(cursorPage2.hasNext()).isFalse();
+        assertThat(cursorPage2.content()).hasSize(5);
+        assertThat(cursorPage2.content())
+                .extracting(LoanAccountResponse::id)
+                .doesNotContainAnyElementsOf(
+                        cursorPage1.content().stream().map(LoanAccountResponse::id).toList()
+                );
     }
 
     @Configuration

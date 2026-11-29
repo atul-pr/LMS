@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.truedue.lms.audit.dto.AuditLogResponse;
 import com.truedue.lms.audit.service.AuditService;
 import com.truedue.lms.auth.entity.RoleName;
 import com.truedue.lms.auth.security.AuthPrincipal;
@@ -294,6 +295,24 @@ class LoanApplicationServiceTest {
 
         AuthPrincipal officer = new AuthPrincipal(201L, "officer@truedue.test", Set.of("LOAN_OFFICER"));
         assertThat(service.getById(55L, officer).id()).isEqualTo(55L);
+    }
+
+    @Test
+    void getHistoryEnforcesCustomerOwnershipAndReturnsAuditTimeline() {
+        LoanApplication existing = draftApplication(55L, 11L, activeProduct(1L), 0L);
+        when(loanApplicationRepository.findWithProductById(55L)).thenReturn(Optional.of(existing));
+
+        AuthPrincipal otherCustomer = new AuthPrincipal(102L, "other@truedue.test", Set.of("CUSTOMER"));
+        when(customerQueryService.findByUserId(102L)).thenReturn(Optional.of(customerSummary(12L, 102L, "Other Customer")));
+        assertThatThrownBy(() -> service.getHistory(55L, otherCustomer))
+                .isInstanceOf(AccessDeniedException.class);
+
+        AuthPrincipal owner = new AuthPrincipal(101L, "customer@truedue.test", Set.of("CUSTOMER"));
+        when(customerQueryService.findByUserId(101L)).thenReturn(Optional.of(customerSummary(11L, 101L, "Aarav Mehta")));
+        AuditLogResponse entry = new AuditLogResponse(1L, 101L, "LOAN_APPLICATION", 55L, "SUBMIT", "DRAFT", "SUBMITTED", FIXED_NOW);
+        when(auditService.getHistory("LOAN_APPLICATION", 55L)).thenReturn(List.of(entry));
+
+        assertThat(service.getHistory(55L, owner)).containsExactly(entry);
     }
 
     @Test

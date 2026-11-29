@@ -13,6 +13,8 @@ import java.lang.reflect.Method;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -99,5 +101,22 @@ class AuditServiceTest {
         Transactional transactional = method.getAnnotation(Transactional.class);
         assertThat(transactional).isNotNull();
         assertThat(transactional.propagation()).isEqualTo(Propagation.REQUIRED);
+    }
+
+    @Test
+    void getHistoryReturnsOldestFirstTimeline() {
+        AuditLog first = new AuditLog(101L, "LOAN_APPLICATION", 55L, "SUBMIT",
+                Map.of("oldValue", "DRAFT", "newValue", "SUBMITTED"), FIXED_NOW);
+        AuditLog second = new AuditLog(201L, "LOAN_APPLICATION", 55L, "START_REVIEW",
+                Map.of("oldValue", "SUBMITTED", "newValue", "UNDER_REVIEW"), FIXED_NOW.plusSeconds(60));
+        when(auditLogRepository.findByEntityTypeAndEntityIdOrderByCreatedAtAscIdAsc("LOAN_APPLICATION", 55L))
+                .thenReturn(List.of(first, second));
+
+        List<AuditLogResponse> history = auditService.getHistory("LOAN_APPLICATION", 55L);
+
+        assertThat(history).extracting(AuditLogResponse::action)
+                .containsExactly("SUBMIT", "START_REVIEW");
+        assertThat(history).extracting(AuditLogResponse::createdAt)
+                .containsExactly(FIXED_NOW, FIXED_NOW.plusSeconds(60));
     }
 }

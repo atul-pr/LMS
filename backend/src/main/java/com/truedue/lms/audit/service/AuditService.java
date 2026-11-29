@@ -7,6 +7,7 @@ import com.truedue.lms.auth.security.AuthPrincipal;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -47,6 +48,14 @@ public class AuditService {
                 Instant.now(clock)
         );
         return AuditLogResponse.from(auditLogRepository.save(entry));
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuditLogResponse> getHistory(String entityType, Long entityId) {
+        return auditLogRepository.findByEntityTypeAndEntityIdOrderByCreatedAtAscIdAsc(entityType, entityId)
+                .stream()
+                .map(AuditLogResponse::from)
+                .toList();
     }
 
     private Long resolveActorUserId() {

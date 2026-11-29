@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.truedue.lms.audit.dto.AuditLogResponse;
 import com.truedue.lms.auth.config.CorsProperties;
 import com.truedue.lms.auth.config.JwtProperties;
 import com.truedue.lms.auth.entity.Role;
@@ -44,6 +45,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -188,7 +190,7 @@ class LoanApplicationControllerMockMvcTest {
     }
 
     @Test
-    void approverReceives403WithClearMessageOnMakerCheckerViolation() throws Exception {
+    void approverReceives403WithClearMessageOnMakerCheckerViolationByReviewer() throws Exception {
         String approverToken = issueToken(201L, "approver@truedue.test", RoleName.APPROVER);
         when(loanApplicationService.approve(eq(55L), any(AuthPrincipal.class)))
                 .thenThrow(new ForbiddenException(
@@ -205,16 +207,92 @@ class LoanApplicationControllerMockMvcTest {
     }
 
     @Test
-    void rejectRequiresNonBlankReason() throws Exception {
+    void approverReceives403WithClearMessageOnMakerCheckerViolationByCreator() throws Exception {
+        String approverToken = issueToken(101L, "creator-approver@truedue.test", RoleName.APPROVER);
+        when(loanApplicationService.approve(eq(55L), any(AuthPrincipal.class)))
+                .thenThrow(new ForbiddenException(
+                        "MAKER_CHECKER_VIOLATION",
+                        "Approver cannot be the user who created the application"
+                ));
+
+        mockMvc.perform(post("/api/loan-applications/55/approve")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + approverToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value("MAKER_CHECKER_VIOLATION"))
+                .andExpect(jsonPath("$.message").value("Approver cannot be the user who created the application"));
+    }
+
+    @Test
+    void rejectWithoutReasonReturns400() throws Exception {
         String approverToken = issueToken(301L, "approver@truedue.test", RoleName.APPROVER);
 
         mockMvc.perform(post("/api/loan-applications/55/reject")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + approverToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"reason\":\"\"}"))
+                        .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.fieldErrors.reason").exists());
+    }
+
+    @Test
+    void wrongRoleGets403OnStartReviewAndApprove() throws Exception {
+        String customerToken = issueToken(101L, "customer@truedue.test", RoleName.CUSTOMER);
+        String officerToken = issueToken(201L, "officer@truedue.test", RoleName.LOAN_OFFICER);
+
+        mockMvc.perform(post("/api/loan-applications/55/start-review")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+
+        mockMvc.perform(post("/api/loan-applications/55/approve")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + officerToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    }
+
+    @Test
+    void wrongStatusGets409OnStartReview() throws Exception {
+        String officerToken = issueToken(201L, "officer@truedue.test", RoleName.LOAN_OFFICER);
+        when(loanApplicationService.startReview(eq(55L), any(AuthPrincipal.class)))
+                .thenThrow(new InvalidTransitionException(
+                        LoanStatus.DRAFT, LoanStatus.UNDER_REVIEW, RoleName.LOAN_OFFICER));
+
+        mockMvc.perform(post("/api/loan-applications/55/start-review")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + officerToken))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.code").value("INVALID_LOAN_TRANSITION"));
+    }
+
+    @Test
+    void customerCanReadOwnHistoryOldestFirstViaApplicationsEndpoint() throws Exception {
+        String customerToken = issueToken(101L, "customer@truedue.test", RoleName.CUSTOMER);
+        Instant t1 = Instant.parse("2026-11-29T12:00:00Z");
+        Instant t2 = Instant.parse("2026-11-29T12:05:00Z");
+        when(loanApplicationService.getHistory(eq(55L), any(AuthPrincipal.class))).thenReturn(List.of(
+                new AuditLogResponse(1L, 101L, "LOAN_APPLICATION", 55L, "SUBMIT", "DRAFT", "SUBMITTED", t1),
+                new AuditLogResponse(2L, 201L, "LOAN_APPLICATION", 55L, "START_REVIEW", "SUBMITTED", "UNDER_REVIEW", t2)
+        ));
+
+        mockMvc.perform(get("/api/applications/55/history")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].action").value("SUBMIT"))
+                .andExpect(jsonPath("$[1].action").value("START_REVIEW"));
+    }
+
+    @Test
+    void customerCannotReadAnotherCustomersHistory() throws Exception {
+        String otherCustomerToken = issueToken(102L, "other@truedue.test", RoleName.CUSTOMER);
+        when(loanApplicationService.getHistory(eq(55L), any(AuthPrincipal.class)))
+                .thenThrow(new AccessDeniedException("You do not have access to this loan application"));
+
+        mockMvc.perform(get("/api/applications/55/history")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherCustomerToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
     }
 
     private LoanApplicationResponse sampleResponse(Long id, String status, Long version) {

@@ -1,5 +1,6 @@
 package com.truedue.lms.origination.service;
 
+import com.truedue.lms.audit.dto.AuditLogResponse;
 import com.truedue.lms.audit.service.AuditService;
 import com.truedue.lms.auth.entity.RoleName;
 import com.truedue.lms.auth.security.AuthPrincipal;
@@ -210,11 +211,22 @@ public class LoanApplicationService {
     @Transactional(readOnly = true)
     public LoanApplicationResponse getById(Long id, AuthPrincipal principal) {
         LoanApplication application = requireApplication(id);
+        verifyReadAccess(application, principal);
+        return toResponse(application);
+    }
+
+    @Transactional(readOnly = true)
+    public List<AuditLogResponse> getHistory(Long id, AuthPrincipal principal) {
+        LoanApplication application = requireApplication(id);
+        verifyReadAccess(application, principal);
+        return auditService.getHistory(AUDIT_ENTITY_TYPE, id);
+    }
+
+    private void verifyReadAccess(LoanApplication application, AuthPrincipal principal) {
         if (!isStaff(principal)) {
             CustomerSummary callerCustomer = requireCustomerForUser(principal.userId());
             verifyCustomerOwnership(application, callerCustomer);
         }
-        return toResponse(application);
     }
 
     @Transactional(readOnly = true)

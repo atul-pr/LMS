@@ -1,0 +1,16 @@
+.app-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+}
+
+.app-toolbar__brand {
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.app-content {
+  padding: 24px;
+  max-width: 1200px;
+  margin: 0 auto;
+}

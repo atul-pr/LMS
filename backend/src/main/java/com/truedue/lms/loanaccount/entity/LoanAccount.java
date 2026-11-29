@@ -1,5 +1,6 @@
 package com.truedue.lms.loanaccount.entity;
 
+import com.truedue.lms.monitoring.domain.OverdueClassification;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -58,6 +59,10 @@ public class LoanAccount {
 
     @Column(nullable = false)
     private Integer dpd = 0;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private OverdueClassification classification = OverdueClassification.STANDARD;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

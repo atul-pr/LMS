@@ -39,3 +39,8 @@ truedue:
       duration: ${AUTH_LOCKOUT_DURATION:PT15M}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200}
+  monitoring:
+    classification-cron: ${MONITORING_CLASSIFICATION_CRON:0 30 0 * * *}
+    chunk-size: ${MONITORING_CHUNK_SIZE:1000}
+    lock-at-most-for: ${MONITORING_LOCK_AT_MOST_FOR:PT30M}
+    lock-at-least-for: ${MONITORING_LOCK_AT_LEAST_FOR:PT1M}

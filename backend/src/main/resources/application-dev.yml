@@ -13,3 +13,7 @@ logging:
 truedue:
   dev:
     seed-password: ${DEV_SEED_PASSWORD:}
+    perf-seed:
+      enabled: ${DEV_PERF_SEED_ENABLED:false}
+      account-count: ${DEV_PERF_SEED_ACCOUNTS:100000}
+      installments-per-account: ${DEV_PERF_SEED_EMIS_PER_ACCOUNT:10}

@@ -1,0 +1,44 @@
+package com.truedue.lms.loanaccount.controller;
+
+import com.truedue.lms.auth.security.AuthPrincipal;
+import com.truedue.lms.loanaccount.dto.EmiScheduleItemResponse;
+import com.truedue.lms.loanaccount.dto.LoanAccountResponse;
+import com.truedue.lms.loanaccount.service.LoanAccountService;
+import java.util.List;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * Exposes read endpoints for disbursed loan accounts and their EMI repayment schedules.
+ */
+@RestController
+@RequestMapping("/api/loan-accounts")
+@RequiredArgsConstructor
+public class LoanAccountController {
+
+    private final LoanAccountService loanAccountService;
+
+    @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'LOAN_OFFICER', 'APPROVER', 'ADMIN')")
+    public ResponseEntity<LoanAccountResponse> getAccount(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthPrincipal principal
+    ) {
+        return ResponseEntity.ok(loanAccountService.getAccount(id, principal));
+    }
+
+    @GetMapping("/{id}/schedule")
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'LOAN_OFFICER', 'APPROVER', 'ADMIN')")
+    public ResponseEntity<List<EmiScheduleItemResponse>> getSchedule(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthPrincipal principal
+    ) {
+        return ResponseEntity.ok(loanAccountService.getSchedule(id, principal));
+    }
+}

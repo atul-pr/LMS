@@ -19,7 +19,8 @@ public record TransitionRule(
             new TransitionRule(LoanStatus.DRAFT, LoanStatus.SUBMITTED, Set.of(RoleName.CUSTOMER)),
             new TransitionRule(LoanStatus.SUBMITTED, LoanStatus.UNDER_REVIEW, Set.of(RoleName.LOAN_OFFICER, RoleName.ADMIN)),
             new TransitionRule(LoanStatus.UNDER_REVIEW, LoanStatus.APPROVED, Set.of(RoleName.APPROVER, RoleName.ADMIN)),
-            new TransitionRule(LoanStatus.UNDER_REVIEW, LoanStatus.REJECTED, Set.of(RoleName.APPROVER, RoleName.ADMIN))
+            new TransitionRule(LoanStatus.UNDER_REVIEW, LoanStatus.REJECTED, Set.of(RoleName.APPROVER, RoleName.ADMIN)),
+            new TransitionRule(LoanStatus.APPROVED, LoanStatus.DISBURSED, Set.of(RoleName.APPROVER, RoleName.ADMIN))
     );
 
     public boolean allows(RoleName role) {

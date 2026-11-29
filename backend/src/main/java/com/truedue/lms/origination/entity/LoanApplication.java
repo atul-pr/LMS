@@ -156,4 +156,9 @@ public class LoanApplication {
         this.decidedAt = now;
         this.updatedAt = now;
     }
+
+    public void markDisbursed(Instant now) {
+        this.status = LoanStatus.DISBURSED;
+        this.updatedAt = now;
+    }
 }

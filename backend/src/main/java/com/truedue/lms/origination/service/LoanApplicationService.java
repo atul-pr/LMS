@@ -208,6 +208,43 @@ public class LoanApplicationService {
         return toResponse(saved);
     }
 
+    /**
+     * Transitions an APPROVED application to DISBURSED inside the caller's disbursement transaction.
+     */
+    @Transactional
+    public DisbursementApplicationView markDisbursed(Long id, AuthPrincipal principal) {
+        LoanApplication application = requireApplication(id);
+        LoanStatus previousStatus = application.getStatus();
+        enforceTransition(previousStatus, LoanStatus.DISBURSED, principal);
+
+        application.markDisbursed(Instant.now(clock));
+        LoanApplication saved = loanApplicationRepository.save(application);
+        auditService.record(AUDIT_ENTITY_TYPE, saved.getId(), "DISBURSE", previousStatus.name(), saved.getStatus().name());
+
+        return new DisbursementApplicationView(
+                saved.getId(),
+                saved.getCustomerId(),
+                saved.getProduct().getId(),
+                saved.getProduct().getCode(),
+                saved.getProduct().getName(),
+                saved.getRequestedAmount(),
+                saved.getProposedInterestRate(),
+                saved.getTenureMonths()
+        );
+    }
+
+    public record DisbursementApplicationView(
+            Long applicationId,
+            Long customerId,
+            Long productId,
+            String productCode,
+            String productName,
+            BigDecimal principalAmount,
+            BigDecimal interestRate,
+            Integer tenureMonths
+    ) {
+    }
+
     @Transactional(readOnly = true)
     public LoanApplicationResponse getById(Long id, AuthPrincipal principal) {
         LoanApplication application = requireApplication(id);

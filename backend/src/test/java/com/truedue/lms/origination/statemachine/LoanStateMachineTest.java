@@ -53,6 +53,14 @@ class LoanStateMachineTest {
                 LoanStatus.UNDER_REVIEW, LoanStatus.REJECTED, RoleName.APPROVER));
     }
 
+    @Test
+    void approvedToDisbursedAllowedForApprover() {
+        assertTrue(loanStateMachine.canTransition(
+                LoanStatus.APPROVED, LoanStatus.DISBURSED, RoleName.APPROVER));
+        assertDoesNotThrow(() -> loanStateMachine.validateTransition(
+                LoanStatus.APPROVED, LoanStatus.DISBURSED, RoleName.APPROVER));
+    }
+
     // --- Invalid state transitions ---
 
     @Test
@@ -130,6 +138,11 @@ class LoanStateMachineTest {
     @Test
     void underReviewToRejectedDisallowedForCustomer() {
         assertInvalidTransition(LoanStatus.UNDER_REVIEW, LoanStatus.REJECTED, RoleName.CUSTOMER);
+    }
+
+    @Test
+    void approvedToDisbursedDisallowedForLoanOfficer() {
+        assertInvalidTransition(LoanStatus.APPROVED, LoanStatus.DISBURSED, RoleName.LOAN_OFFICER);
     }
 
     private void assertInvalidTransition(LoanStatus from, LoanStatus to, RoleName role) {

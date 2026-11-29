@@ -1,6 +1,6 @@
 spring:
   application:
-    name: rinkosh-lms
+    name: truedue-lms
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
@@ -27,11 +27,11 @@ management:
       exposure:
         include: health,info
 
-rinkosh:
+truedue:
   security:
     jwt:
       secret: ${JWT_SECRET}
-      issuer: ${JWT_ISSUER:rinkosh-lms}
+      issuer: ${JWT_ISSUER:truedue-lms}
       access-token-expiration: ${JWT_ACCESS_EXPIRATION:PT15M}
       refresh-token-expiration: ${JWT_REFRESH_EXPIRATION:P7D}
     lockout:

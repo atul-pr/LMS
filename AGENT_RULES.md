@@ -1,4 +1,4 @@
-Project: Rinkosh, a digital lending platform.
+Project: TrueDue, a digital lending platform.
 Stack (strict): Angular + Angular Material, Spring Boot 3 (Java 17), Spring
 Security + JWT, Spring Data JPA, PostgreSQL, Flyway. Docker for delivery only.
 No Redis, Kafka, RabbitMQ or microservices.

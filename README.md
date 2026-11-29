@@ -1,4 +1,4 @@
-# Rinkosh Digital Lending Platform
+# TrueDue Digital Lending Platform
 
 Modular monolith built with Spring Boot 3 (Java 17), PostgreSQL, Flyway, and Angular + Angular Material.
 
@@ -11,7 +11,7 @@ Copy `.env.example` to `.env` and set local values (never commit `.env`):
 - `JWT_ACCESS_EXPIRATION` (default `PT15M`)
 - `JWT_REFRESH_EXPIRATION` (default `P7D`)
 - `CORS_ALLOWED_ORIGINS` (default `http://localhost:4200`)
-- `DEV_SEED_PASSWORD` (dev profile only, e.g. `RinkoshDemo!2026`)
+- `DEV_SEED_PASSWORD` (dev profile only, e.g. `TrueDueDemo!2026`)
 
 ## Dev Seed Accounts (`dev` profile)
 
@@ -19,10 +19,10 @@ When `SPRING_PROFILES_ACTIVE=dev` and `DEV_SEED_PASSWORD` is set, the following 
 
 | Email | Role |
 |---|---|
-| `customer@rinkosh.test` | `CUSTOMER` |
-| `officer@rinkosh.test` | `LOAN_OFFICER` |
-| `approver@rinkosh.test` | `APPROVER` |
-| `admin@rinkosh.test` | `ADMIN` |
+| `customer@truedue.test` | `CUSTOMER` |
+| `officer@truedue.test` | `LOAN_OFFICER` |
+| `approver@truedue.test` | `APPROVER` |
+| `admin@truedue.test` | `ADMIN` |
 
 ## Running Tests
 

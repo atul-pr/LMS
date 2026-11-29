@@ -7,9 +7,9 @@ spring:
 
 logging:
   level:
-    com.rinkosh.lms: DEBUG
+    com.truedue.lms: DEBUG
     org.springframework.security: INFO
 
-rinkosh:
+truedue:
   dev:
     seed-password: ${DEV_SEED_PASSWORD:}

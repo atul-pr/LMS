@@ -11,11 +11,11 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.rinkosh</groupId>
-    <artifactId>rinkosh-backend</artifactId>
+    <groupId>com.truedue</groupId>
+    <artifactId>truedue-backend</artifactId>
     <version>0.1.0-SNAPSHOT</version>
-    <name>Rinkosh LMS Backend</name>
-    <description>Rinkosh Digital Lending Platform - Modular Monolith</description>
+    <name>TrueDue LMS Backend</name>
+    <description>TrueDue Digital Lending Platform - Modular Monolith</description>
 
     <properties>
         <java.version>17</java.version>

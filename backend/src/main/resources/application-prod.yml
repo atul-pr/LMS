@@ -10,5 +10,5 @@ springdoc:
 
 logging:
   level:
-    com.rinkosh.lms: INFO
+    com.truedue.lms: INFO
     org.springframework.security: WARN

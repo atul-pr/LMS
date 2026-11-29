@@ -1,0 +1,132 @@
+package com.truedue.lms.auth.service;
+
+import com.truedue.lms.auth.config.LockoutProperties;
+import com.truedue.lms.auth.dto.AuthResponse;
+import com.truedue.lms.auth.dto.LoginRequest;
+import com.truedue.lms.auth.dto.LogoutRequest;
+import com.truedue.lms.auth.dto.RefreshRequest;
+import com.truedue.lms.auth.dto.UserProfileResponse;
+import com.truedue.lms.auth.entity.User;
+import com.truedue.lms.auth.exception.AccountLockedException;
+import com.truedue.lms.auth.exception.InvalidTokenException;
+import com.truedue.lms.auth.exception.ResourceNotFoundException;
+import com.truedue.lms.auth.repository.UserRepository;
+import com.truedue.lms.auth.service.JwtService.IssuedAccessToken;
+import com.truedue.lms.auth.service.RefreshTokenService.IssuedRefreshToken;
+import com.truedue.lms.auth.service.RefreshTokenService.RotatedRefreshToken;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@RequiredArgsConstructor
+public class AuthService {
+
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
+    private final RefreshTokenService refreshTokenService;
+    private final LockoutProperties lockoutProperties;
+    private final Clock clock;
+
+    @Transactional(noRollbackFor = {BadCredentialsException.class, AccountLockedException.class, DisabledException.class})
+    public AuthResponse login(LoginRequest request) {
+        Instant now = Instant.now(clock);
+        String normalizedEmail = request.email().trim().toLowerCase();
+
+        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+                .orElseThrow(() -> new BadCredentialsException("Invalid email or password"));
+
+        if (user.isDisabled()) {
+            throw new DisabledException("User account is disabled");
+        }
+
+        if (user.isCurrentlyLocked(now)) {
+            throw new AccountLockedException("Account is temporarily locked due to failed login attempts");
+        }
+
+        user.unlockIfExpired(now);
+
+        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+            boolean lockedNow = user.recordFailedLogin(
+                    now,
+                    lockoutProperties.maxAttempts(),
+                    lockoutProperties.duration()
+            );
+            userRepository.save(user);
+            if (lockedNow) {
+                throw new AccountLockedException("Account locked after too many failed login attempts");
+            }
+            throw new BadCredentialsException("Invalid email or password");
+        }
+
+        user.resetFailedLogins(now);
+        userRepository.save(user);
+
+        IssuedAccessToken accessToken = jwtService.generateAccessToken(user);
+        IssuedRefreshToken refreshToken = refreshTokenService.issueToken(user);
+        return AuthResponse.bearer(
+                accessToken.token(),
+                accessToken.expiresAt(),
+                refreshToken.rawToken(),
+                refreshToken.expiresAt(),
+                toProfile(user)
+        );
+    }
+
+    @Transactional(noRollbackFor = InvalidTokenException.class)
+    public AuthResponse refresh(RefreshRequest request) {
+        RotatedRefreshToken rotated = refreshTokenService.rotateToken(request.refreshToken());
+        User user = rotated.user();
+        Instant now = Instant.now(clock);
+
+        if (user.isDisabled()) {
+            throw new DisabledException("User account is disabled");
+        }
+        if (user.isCurrentlyLocked(now)) {
+            throw new AccountLockedException("Account is temporarily locked");
+        }
+
+        IssuedAccessToken accessToken = jwtService.generateAccessToken(user);
+        return AuthResponse.bearer(
+                accessToken.token(),
+                accessToken.expiresAt(),
+                rotated.nextToken().rawToken(),
+                rotated.nextToken().expiresAt(),
+                toProfile(user)
+        );
+    }
+
+    @Transactional
+    public void logout(LogoutRequest request) {
+        refreshTokenService.revokeToken(request.refreshToken());
+    }
+
+    @Transactional(readOnly = true)
+    public UserProfileResponse getCurrentUser(Long userId) {
+        User user = userRepository.findWithRolesById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
+        return toProfile(user);
+    }
+
+    private UserProfileResponse toProfile(User user) {
+        Set<String> roles = user.getRoles().stream()
+                .map(role -> role.getName().name())
+                .collect(Collectors.toUnmodifiableSet());
+        return new UserProfileResponse(
+                user.getId(),
+                user.getEmail(),
+                user.getFullName(),
+                user.getStatus().name(),
+                roles,
+                user.getCreatedAt()
+        );
+    }
+}

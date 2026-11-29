@@ -1,17 +1,31 @@
 package com.truedue.lms.common.ratelimit;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.time.Clock;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
 /**
- * Registers rate-limit properties and prevents duplicate root servlet filter execution
- * since {@link RateLimitingFilter} runs inside the Spring Security filter chain.
+ * Registers rate-limit properties and wires {@link RateLimitingFilter} exclusively
+ * into the Spring Security filter chain whenever {@link InMemoryRateLimiterService} is active.
  */
 @Configuration
+@ConditionalOnBean(InMemoryRateLimiterService.class)
 @EnableConfigurationProperties(RateLimitProperties.class)
 public class RateLimitConfig {
+
+    @Bean
+    public RateLimitingFilter rateLimitingFilter(
+            InMemoryRateLimiterService rateLimiterService,
+            RateLimitProperties properties,
+            ObjectMapper objectMapper,
+            Clock clock
+    ) {
+        return new RateLimitingFilter(rateLimiterService, properties, objectMapper, clock);
+    }
 
     @Bean
     public FilterRegistrationBean<RateLimitingFilter> rateLimitingFilterRegistration(

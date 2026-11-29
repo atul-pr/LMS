@@ -60,9 +60,9 @@ import org.springframework.test.web.servlet.MockMvc;
         JwtService.class,
         TimeConfig.class,
         InMemoryRateLimiterService.class,
-        RateLimitingFilter.class
+        RateLimitConfig.class
 })
-@EnableConfigurationProperties({JwtProperties.class, CorsProperties.class, RateLimitProperties.class})
+@EnableConfigurationProperties({JwtProperties.class, CorsProperties.class})
 @TestPropertySource(properties = {
         "truedue.security.jwt.secret=test-only-signing-secret-must-exceed-32-bytes",
         "truedue.security.jwt.issuer=truedue-lms",

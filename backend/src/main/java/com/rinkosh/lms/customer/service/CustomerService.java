@@ -1,5 +1,6 @@
 package com.rinkosh.lms.customer.service;
 
+import com.rinkosh.lms.auth.entity.RoleName;
 import com.rinkosh.lms.auth.security.AuthPrincipal;
 import com.rinkosh.lms.common.exception.ConflictException;
 import com.rinkosh.lms.common.exception.NotFoundException;
@@ -11,20 +12,30 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Manages customer profile onboarding and role-scoped profile lookups.
+ */
 @Service
 @RequiredArgsConstructor
 public class CustomerService implements CustomerQueryService {
+
+    private static final Set<String> STAFF_VIEW_ROLES = Set.of(
+            RoleName.ADMIN.name(),
+            RoleName.LOAN_OFFICER.name()
+    );
 
     private final CustomerRepository customerRepository;
     private final Clock clock;
 
     @Transactional
     public CustomerProfileResponse createOwnProfile(AuthPrincipal principal, CreateCustomerProfileRequest request) {
+        requireCustomerRole(principal, "Only customers can create their own profile");
         if (customerRepository.existsByUserId(principal.userId())) {
             throw new ConflictException("CUSTOMER_ALREADY_EXISTS", "Customer profile already exists for this user");
         }
@@ -49,6 +60,7 @@ public class CustomerService implements CustomerQueryService {
 
     @Transactional(readOnly = true)
     public CustomerProfileResponse getOwnProfile(AuthPrincipal principal) {
+        requireCustomerRole(principal, "Only customers can view their own profile via /me");
         Customer customer = customerRepository.findByUserId(principal.userId())
                 .orElseThrow(() -> new NotFoundException("Customer profile not found for current user"));
         return toResponse(customer);
@@ -59,14 +71,29 @@ public class CustomerService implements CustomerQueryService {
         Customer customer = customerRepository.findById(customerId)
                 .orElseThrow(() -> new NotFoundException("Customer profile not found: " + customerId));
 
-        boolean isPrivilegedStaff = principal.roles().contains("ADMIN")
-                || principal.roles().contains("LOAN_OFFICER");
-
-        if (!isPrivilegedStaff && !customer.getUserId().equals(principal.userId())) {
+        if (!canViewProfile(customer, principal)) {
             throw new AccessDeniedException("Customers can only view their own profile");
         }
 
         return toResponse(customer);
+    }
+
+    private void requireCustomerRole(AuthPrincipal principal, String denialMessage) {
+        if (principal == null || !principal.roles().contains(RoleName.CUSTOMER.name())) {
+            throw new AccessDeniedException(denialMessage);
+        }
+    }
+
+    private boolean canViewProfile(Customer customer, AuthPrincipal principal) {
+        if (principal == null) {
+            return false;
+        }
+        boolean isStaffViewer = principal.roles().stream().anyMatch(STAFF_VIEW_ROLES::contains);
+        if (isStaffViewer) {
+            return true;
+        }
+        return principal.roles().contains(RoleName.CUSTOMER.name())
+                && customer.getUserId().equals(principal.userId());
     }
 
     @Override

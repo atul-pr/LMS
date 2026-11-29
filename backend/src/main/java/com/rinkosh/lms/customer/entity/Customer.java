@@ -15,6 +15,9 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
+/**
+ * Borrower profile linked 1:1 to an auth user; KYC starts PENDING and credit score is populated later.
+ */
 @Entity
 @Table(name = "customers")
 @Getter
@@ -37,6 +40,7 @@ public class Customer {
     @Column(nullable = false, length = 20)
     private String phone;
 
+    // Masked identifier only; raw government ID numbers are never persisted here.
     @Column(name = "national_id_masked", nullable = false, length = 32)
     private String nationalIdMasked;
 

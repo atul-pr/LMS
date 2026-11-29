@@ -1,8 +1,10 @@
 package com.truedue.lms.origination.service;
 
+import com.truedue.lms.auth.entity.RoleName;
 import com.truedue.lms.auth.security.AuthPrincipal;
 import com.truedue.lms.common.dto.PagedResponse;
 import com.truedue.lms.common.exception.BadRequestException;
+import com.truedue.lms.common.exception.ConflictException;
 import com.truedue.lms.common.exception.NotFoundException;
 import com.truedue.lms.customer.service.CustomerQueryService;
 import com.truedue.lms.customer.service.CustomerQueryService.CustomerSummary;
@@ -14,13 +16,14 @@ import com.truedue.lms.origination.entity.LoanProduct;
 import com.truedue.lms.origination.entity.LoanProductStatus;
 import com.truedue.lms.origination.repository.LoanApplicationRepository;
 import com.truedue.lms.origination.repository.LoanProductRepository;
-import com.truedue.lms.origination.statemachine.InvalidStateTransitionException;
-import com.truedue.lms.origination.statemachine.LoanApplicationStateMachine;
-import com.truedue.lms.origination.statemachine.LoanApplicationStatus;
+import com.truedue.lms.origination.statemachine.LoanStateMachine;
+import com.truedue.lms.origination.statemachine.LoanStatus;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
@@ -32,11 +35,18 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/**
+ * Orchestrates loan application draft lifecycle, product limit validation, and state transitions.
+ */
 @Service
 @RequiredArgsConstructor
 public class LoanApplicationService {
 
-    private static final Set<String> STAFF_ROLES = Set.of("LOAN_OFFICER", "APPROVER", "ADMIN");
+    private static final Set<String> STAFF_ROLES = Set.of(
+            RoleName.LOAN_OFFICER.name(),
+            RoleName.APPROVER.name(),
+            RoleName.ADMIN.name()
+    );
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
             "createdAt",
             "updatedAt",
@@ -48,7 +58,7 @@ public class LoanApplicationService {
     private final LoanApplicationRepository loanApplicationRepository;
     private final LoanProductRepository loanProductRepository;
     private final CustomerQueryService customerQueryService;
-    private final LoanApplicationStateMachine stateMachine;
+    private final LoanStateMachine loanStateMachine;
     private final Clock clock;
 
     @Transactional
@@ -82,8 +92,9 @@ public class LoanApplicationService {
         CustomerSummary callerCustomer = requireCustomerForUser(principal.userId());
         verifyCustomerOwnership(application, callerCustomer);
 
-        if (application.getStatus() != LoanApplicationStatus.DRAFT) {
-            throw new InvalidStateTransitionException(
+        if (application.getStatus() != LoanStatus.DRAFT) {
+            throw new ConflictException(
+                    "INVALID_APPLICATION_STATE",
                     "Only DRAFT applications can be edited; current status is " + application.getStatus()
             );
         }
@@ -111,7 +122,7 @@ public class LoanApplicationService {
         CustomerSummary callerCustomer = requireCustomerForUser(principal.userId());
         verifyCustomerOwnership(application, callerCustomer);
 
-        stateMachine.validateTransition(application.getStatus(), LoanApplicationStatus.SUBMITTED, principal.roles());
+        enforceTransition(application.getStatus(), LoanStatus.SUBMITTED, principal);
         validateProductLimits(
                 application.getProduct(),
                 application.getRequestedAmount(),
@@ -125,7 +136,7 @@ public class LoanApplicationService {
     @Transactional
     public LoanApplicationResponse startReview(Long id, AuthPrincipal principal) {
         LoanApplication application = requireApplication(id);
-        stateMachine.validateTransition(application.getStatus(), LoanApplicationStatus.UNDER_REVIEW, principal.roles());
+        enforceTransition(application.getStatus(), LoanStatus.UNDER_REVIEW, principal);
         application.markUnderReview(principal.userId(), Instant.now(clock));
         return toResponse(loanApplicationRepository.save(application));
     }
@@ -133,7 +144,7 @@ public class LoanApplicationService {
     @Transactional
     public LoanApplicationResponse approve(Long id, AuthPrincipal principal) {
         LoanApplication application = requireApplication(id);
-        stateMachine.validateTransition(application.getStatus(), LoanApplicationStatus.APPROVED, principal.roles());
+        enforceTransition(application.getStatus(), LoanStatus.APPROVED, principal);
         application.markApproved(principal.userId(), Instant.now(clock));
         return toResponse(loanApplicationRepository.save(application));
     }
@@ -141,7 +152,7 @@ public class LoanApplicationService {
     @Transactional
     public LoanApplicationResponse reject(Long id, AuthPrincipal principal, String reason) {
         LoanApplication application = requireApplication(id);
-        stateMachine.validateTransition(application.getStatus(), LoanApplicationStatus.REJECTED, principal.roles());
+        enforceTransition(application.getStatus(), LoanStatus.REJECTED, principal);
         application.markRejected(principal.userId(), reason.trim(), Instant.now(clock));
         return toResponse(loanApplicationRepository.save(application));
     }
@@ -159,7 +170,7 @@ public class LoanApplicationService {
     @Transactional(readOnly = true)
     public PagedResponse<LoanApplicationResponse> list(
             AuthPrincipal principal,
-            LoanApplicationStatus statusFilter,
+            LoanStatus statusFilter,
             Pageable pageable
     ) {
         validateSortFields(pageable);
@@ -231,6 +242,35 @@ public class LoanApplicationService {
 
     private boolean isStaff(AuthPrincipal principal) {
         return principal.roles().stream().anyMatch(STAFF_ROLES::contains);
+    }
+
+    private void enforceTransition(LoanStatus from, LoanStatus to, AuthPrincipal principal) {
+        List<RoleName> callerRoles = principal.roles().stream()
+                .map(this::parseRoleName)
+                .filter(Objects::nonNull)
+                .toList();
+
+        if (callerRoles.isEmpty()) {
+            loanStateMachine.validateTransition(from, to, null);
+            return;
+        }
+        if (callerRoles.size() == 1) {
+            loanStateMachine.validateTransition(from, to, callerRoles.get(0));
+            return;
+        }
+        RoleName selectedRole = callerRoles.stream()
+                .filter(role -> loanStateMachine.canTransition(from, to, role))
+                .findFirst()
+                .orElse(callerRoles.get(0));
+        loanStateMachine.validateTransition(from, to, selectedRole);
+    }
+
+    private RoleName parseRoleName(String roleName) {
+        try {
+            return RoleName.valueOf(roleName);
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
     }
 
     private String generateApplicationNumber() {

@@ -1,6 +1,6 @@
 package com.truedue.lms.origination.entity;
 
-import com.truedue.lms.origination.statemachine.LoanApplicationStatus;
+import com.truedue.lms.origination.statemachine.LoanStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -56,7 +56,7 @@ public class LoanApplication {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
-    private LoanApplicationStatus status = LoanApplicationStatus.DRAFT;
+    private LoanStatus status = LoanStatus.DRAFT;
 
     @Column(name = "rejection_reason", length = 500)
     private String rejectionReason;
@@ -93,7 +93,7 @@ public class LoanApplication {
         this.tenureMonths = tenureMonths;
         this.proposedInterestRate = product.getInterestRate();
         this.purpose = purpose;
-        this.status = LoanApplicationStatus.DRAFT;
+        this.status = LoanStatus.DRAFT;
         this.createdAt = now;
         this.updatedAt = now;
     }
@@ -114,26 +114,26 @@ public class LoanApplication {
     }
 
     public void markSubmitted(Instant now) {
-        this.status = LoanApplicationStatus.SUBMITTED;
+        this.status = LoanStatus.SUBMITTED;
         this.submittedAt = now;
         this.updatedAt = now;
     }
 
     public void markUnderReview(Long reviewerUserId, Instant now) {
-        this.status = LoanApplicationStatus.UNDER_REVIEW;
+        this.status = LoanStatus.UNDER_REVIEW;
         this.reviewedBy = reviewerUserId;
         this.updatedAt = now;
     }
 
     public void markApproved(Long approverUserId, Instant now) {
-        this.status = LoanApplicationStatus.APPROVED;
+        this.status = LoanStatus.APPROVED;
         this.reviewedBy = approverUserId;
         this.decidedAt = now;
         this.updatedAt = now;
     }
 
     public void markRejected(Long approverUserId, String reason, Instant now) {
-        this.status = LoanApplicationStatus.REJECTED;
+        this.status = LoanStatus.REJECTED;
         this.reviewedBy = approverUserId;
         this.rejectionReason = reason;
         this.decidedAt = now;

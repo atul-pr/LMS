@@ -1,0 +1,31 @@
+<mat-sidenav-container class="shell-container">
+  <mat-sidenav #drawer mode="side" opened class="shell-sidenav">
+    <div class="shell-sidenav__header">Navigation</div>
+    <mat-nav-list>
+      @for (item of visibleNavItems(); track item.route) {
+        <a mat-list-item [routerLink]="item.route" routerLinkActive="is-active">
+          <mat-icon matListItemIcon>{{ item.icon }}</mat-icon>
+          <span matListItemTitle>{{ item.label }}</span>
+        </a>
+      }
+    </mat-nav-list>
+  </mat-sidenav>
+
+  <mat-sidenav-content class="shell-content">
+    <mat-toolbar color="primary" class="shell-toolbar">
+      <button mat-icon-button type="button" aria-label="Toggle menu" (click)="drawer.toggle()">
+        <mat-icon>menu</mat-icon>
+      </button>
+      <span class="shell-toolbar__brand">TrueDue</span>
+      <span class="shell-toolbar__spacer"></span>
+      @if (currentUser(); as user) {
+        <span class="shell-toolbar__user">{{ user.fullName }}</span>
+        <button mat-button type="button" (click)="logout()">Sign out</button>
+      }
+    </mat-toolbar>
+
+    <main class="shell-main">
+      <router-outlet />
+    </main>
+  </mat-sidenav-content>
+</mat-sidenav-container>

@@ -1,0 +1,38 @@
+.shell-container {
+  min-height: 100vh;
+}
+
+.shell-sidenav {
+  width: 240px;
+}
+
+.shell-sidenav__header {
+  padding: 16px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: rgba(0, 0, 0, 0.54);
+}
+
+.shell-toolbar__brand {
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.shell-toolbar__spacer {
+  flex: 1 1 auto;
+}
+
+.shell-toolbar__user {
+  margin-right: 12px;
+  font-size: 0.9rem;
+}
+
+.shell-main {
+  padding: 24px;
+}
+
+.is-active {
+  background-color: rgba(0, 0, 0, 0.06);
+}

@@ -17,7 +17,7 @@ export const roleGuard: CanActivateFn = (route) => {
   }
 
   if (authService.currentUser()) {
-    return authService.hasAnyRole(allowedRoles) ? true : router.createUrlTree(['/']);
+    return authService.hasAnyRole(allowedRoles) ? true : router.createUrlTree(['/403']);
   }
 
   return authService.loadCurrentUser().pipe(
@@ -25,7 +25,7 @@ export const roleGuard: CanActivateFn = (route) => {
       if (!user) {
         return router.createUrlTree(['/auth/login']);
       }
-      return authService.hasAnyRole(allowedRoles) ? true : router.createUrlTree(['/']);
+      return authService.hasAnyRole(allowedRoles) ? true : router.createUrlTree(['/403']);
     })
   );
 };

@@ -96,6 +96,27 @@ export class AuthService {
     return allowedRoles.some((role) => user.roles.includes(role));
   }
 
+  homeRouteForCurrentUser(): string {
+    const roles = this.currentUserState()?.roles ?? [];
+    return this.homeRouteForRoles(roles);
+  }
+
+  homeRouteForRoles(roles: readonly RoleName[]): string {
+    if (roles.includes('ADMIN')) {
+      return '/home/admin';
+    }
+    if (roles.includes('APPROVER')) {
+      return '/home/approver';
+    }
+    if (roles.includes('LOAN_OFFICER')) {
+      return '/home/officer';
+    }
+    if (roles.includes('CUSTOMER')) {
+      return '/home/customer';
+    }
+    return '/auth/login';
+  }
+
   private applyAuthResponse(response: AuthResponse): void {
     this.tokenStorage.saveTokens(response.accessToken, response.refreshToken);
     this.currentUserState.set(response.user);

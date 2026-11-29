@@ -61,6 +61,6 @@ describe('authGuard and roleGuard', () => {
       roleGuard(forbiddenRoute, {} as RouterStateSnapshot)
     );
     expect(forbiddenResult).toBeInstanceOf(UrlTree);
-    expect((forbiddenResult as UrlTree).toString()).toBe('/');
+    expect((forbiddenResult as UrlTree).toString()).toBe('/403');
   });
 });

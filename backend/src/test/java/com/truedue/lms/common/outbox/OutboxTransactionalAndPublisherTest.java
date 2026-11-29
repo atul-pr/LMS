@@ -267,7 +267,7 @@ class OutboxTransactionalAndPublisherTest {
             // While A holds its lock, B never processes any row claimed by A (zero duplicates).
             assertThat(resultA.claimed()).isEqualTo(4);
             assertThat(threadAIds).hasSize(4);
-            assertThat(threadAIds).doesNotContainAnyElementsOf(threadBIds);
+            assertThat(java.util.Collections.disjoint(threadAIds, threadBIds)).isTrue();
 
             // Drain any rows skipped during concurrent execution (remaining rows on H2/Postgres).
             int remainingClaimed = resultA.claimed() + resultB.claimed();

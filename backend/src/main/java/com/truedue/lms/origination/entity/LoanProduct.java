@@ -86,4 +86,18 @@ public class LoanProduct {
     public boolean isActive() {
         return status == LoanProductStatus.ACTIVE;
     }
+
+    public void updateRates(
+            BigDecimal interestRate,
+            BigDecimal processingFeeRate,
+            LoanProductStatus status,
+            Instant now
+    ) {
+        this.interestRate = interestRate;
+        this.processingFeeRate = processingFeeRate;
+        if (status != null) {
+            this.status = status;
+        }
+        this.updatedAt = now;
+    }
 }

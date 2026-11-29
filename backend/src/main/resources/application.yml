@@ -48,3 +48,11 @@ truedue:
     publish-fixed-delay-ms: ${OUTBOX_PUBLISH_DELAY_MS:5000}
     batch-size: ${OUTBOX_BATCH_SIZE:20}
     max-retries: ${OUTBOX_MAX_RETRIES:5}
+  cache:
+    product-ttl: ${CACHE_PRODUCT_TTL:PT10M}
+    product-max-size: ${CACHE_PRODUCT_MAX_SIZE:200}
+  rate-limit:
+    login-capacity: ${RATE_LIMIT_LOGIN_CAPACITY:10}
+    login-refill-period: ${RATE_LIMIT_LOGIN_REFILL:PT1M}
+    repayment-capacity: ${RATE_LIMIT_REPAYMENT_CAPACITY:20}
+    repayment-refill-period: ${RATE_LIMIT_REPAYMENT_REFILL:PT1M}

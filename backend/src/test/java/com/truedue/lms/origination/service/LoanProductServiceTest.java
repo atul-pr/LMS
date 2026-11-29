@@ -10,7 +10,9 @@ import com.truedue.lms.origination.entity.LoanProduct;
 import com.truedue.lms.origination.entity.LoanProductStatus;
 import com.truedue.lms.origination.repository.LoanProductRepository;
 import java.math.BigDecimal;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,7 +34,10 @@ class LoanProductServiceTest {
 
     @BeforeEach
     void setUp() {
-        loanProductService = new LoanProductService(loanProductRepository);
+        loanProductService = new LoanProductService(
+                loanProductRepository,
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC)
+        );
     }
 
     @Test

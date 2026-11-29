@@ -1,8 +1,10 @@
 package com.truedue.lms.auth.security;
 
 import com.truedue.lms.auth.config.CorsProperties;
+import com.truedue.lms.common.ratelimit.RateLimitingFilter;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -30,10 +32,11 @@ public class SecurityConfig {
     private final JsonAuthenticationEntryPoint authenticationEntryPoint;
     private final JsonAccessDeniedHandler accessDeniedHandler;
     private final CorsProperties corsProperties;
+    private final ObjectProvider<RateLimitingFilter> rateLimitingFilterProvider;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
-        return http
+        http
                 .csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -46,8 +49,13 @@ public class SecurityConfig {
                         .requestMatchers("/api/health", "/actuator/health", "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                         .anyRequest().authenticated()
                 )
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
-                .build();
+                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
+
+        RateLimitingFilter rateLimitingFilter = rateLimitingFilterProvider.getIfAvailable();
+        if (rateLimitingFilter != null) {
+            http.addFilterAfter(rateLimitingFilter, JwtAuthenticationFilter.class);
+        }
+        return http.build();
     }
 
     @Bean

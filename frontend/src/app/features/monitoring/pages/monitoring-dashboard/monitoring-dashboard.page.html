@@ -1,0 +1,149 @@
+<section class="monitoring-page">
+  <header class="monitoring-header">
+    <div>
+      <h1>Portfolio Monitoring</h1>
+      <p>Asset classification distribution and overdue delinquency queue</p>
+    </div>
+    <button mat-stroked-button type="button" [disabled]="loading()" (click)="loadDashboard()">
+      Refresh
+    </button>
+  </header>
+
+  @if (loading()) {
+    <div class="monitoring-loading">
+      <mat-spinner diameter="36" />
+    </div>
+  } @else if (errorMessage(); as error) {
+    <mat-card appearance="outlined" class="monitoring-error">
+      <mat-card-content>
+        <p>{{ error }}</p>
+        <button mat-flat-button color="primary" type="button" (click)="loadDashboard()">
+          Retry
+        </button>
+      </mat-card-content>
+    </mat-card>
+  } @else if (summary(); as metrics) {
+    <div class="kpi-grid">
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-subtitle>Total Accounts</mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content class="kpi-value">{{ metrics.totalAccounts }}</mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-subtitle>Total Outstanding</mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content class="kpi-value">
+          {{ metrics.totalOutstanding | number: '1.2-2' }}
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-subtitle>Overdue Amount</mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content class="kpi-value">
+          {{ metrics.overdueAmount | number: '1.2-2' }}
+        </mat-card-content>
+      </mat-card>
+
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-subtitle>NPA Accounts</mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content class="kpi-value">
+          {{ metrics.npaCount }} ({{ metrics.npaPercentage | number: '1.2-2' }}%)
+        </mat-card-content>
+      </mat-card>
+    </div>
+
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>Accounts by Classification Bucket</mat-card-title>
+        <mat-card-subtitle>STANDARD, SMA_0, SMA_1, SMA_2, NPA</mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        <app-bucket-chart [buckets]="buckets()" />
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>Top Risky Accounts</mat-card-title>
+        <mat-card-subtitle>Sorted by highest days past due</mat-card-subtitle>
+      </mat-card-header>
+
+      <mat-card-content class="table-wrapper">
+        @if (tableLoading()) {
+          <div class="monitoring-loading">
+            <mat-spinner diameter="28" />
+          </div>
+        } @else if (riskyAccounts().length === 0) {
+          <p class="empty-state">No overdue accounts found.</p>
+        } @else {
+          <table mat-table [dataSource]="riskyAccounts()" class="risky-table">
+            <ng-container matColumnDef="riskRank">
+              <th mat-header-cell *matHeaderCellDef>Rank</th>
+              <td mat-cell *matCellDef="let row">#{{ row.riskRank }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="accountNumber">
+              <th mat-header-cell *matHeaderCellDef>Account</th>
+              <td mat-cell *matCellDef="let row">
+                <a [routerLink]="['/loan/accounts', row.loanAccountId]">{{ row.accountNumber }}</a>
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="dpd">
+              <th mat-header-cell *matHeaderCellDef>DPD</th>
+              <td mat-cell *matCellDef="let row">{{ row.dpd }} days</td>
+            </ng-container>
+
+            <ng-container matColumnDef="classification">
+              <th mat-header-cell *matHeaderCellDef>Class</th>
+              <td mat-cell *matCellDef="let row">
+                <mat-chip-set>
+                  <mat-chip [class]="chipClass(row.classification)">
+                    {{ row.classification }}
+                  </mat-chip>
+                </mat-chip-set>
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="overdueAmount">
+              <th mat-header-cell *matHeaderCellDef>Overdue</th>
+              <td mat-cell *matCellDef="let row">{{ row.overdueAmount | number: '1.2-2' }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="totalOutstanding">
+              <th mat-header-cell *matHeaderCellDef>Outstanding</th>
+              <td mat-cell *matCellDef="let row">
+                {{ row.totalOutstanding | number: '1.2-2' }}
+              </td>
+            </ng-container>
+
+            <ng-container matColumnDef="nextDueDate">
+              <th mat-header-cell *matHeaderCellDef>Oldest Due</th>
+              <td mat-cell *matCellDef="let row">
+                {{ row.nextDueDate ? (row.nextDueDate | date: 'mediumDate') : '—' }}
+              </td>
+            </ng-container>
+
+            <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+            <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+          </table>
+        }
+
+        <mat-paginator
+          [length]="totalRiskyElements()"
+          [pageIndex]="pageIndex()"
+          [pageSize]="pageSize()"
+          [pageSizeOptions]="[5, 10, 25]"
+          (page)="onPageChange($event)"
+        />
+      </mat-card-content>
+    </mat-card>
+  }
+</section>

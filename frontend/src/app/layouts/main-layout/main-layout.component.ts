@@ -23,6 +23,7 @@ const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Review Queue', route: '/origination/officer/queue', icon: 'rate_review', roles: ['LOAN_OFFICER'] },
   { label: 'Approver Home', route: '/home/approver', icon: 'verified', roles: ['APPROVER'] },
   { label: 'Approval Queue', route: '/origination/approver/queue', icon: 'fact_check', roles: ['APPROVER'] },
+  { label: 'Portfolio Monitoring', route: '/monitoring', icon: 'monitoring', roles: ['LOAN_OFFICER', 'APPROVER', 'ADMIN'] },
   { label: 'Admin Home', route: '/home/admin', icon: 'admin_panel_settings', roles: ['ADMIN'] },
 ];
 

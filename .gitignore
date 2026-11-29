@@ -23,3 +23,4 @@ frontend/.angular/
 .vscode/
 .DS_Store
 Thumbs.db
+AGENT_RULES.md

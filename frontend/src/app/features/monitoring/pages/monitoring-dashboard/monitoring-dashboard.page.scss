@@ -1,0 +1,76 @@
+.monitoring-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.monitoring-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.monitoring-header h1 {
+  margin: 0;
+  font-size: 1.5rem;
+}
+
+.monitoring-header p {
+  margin: 4px 0 0;
+  opacity: 0.75;
+}
+
+.monitoring-loading {
+  display: flex;
+  justify-content: center;
+  padding: 36px 0;
+}
+
+.monitoring-error mat-card-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+}
+
+.kpi-value {
+  font-size: 1.4rem;
+  font-weight: 600;
+  padding-top: 4px;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+}
+
+.risky-table {
+  width: 100%;
+}
+
+.empty-state {
+  padding: 16px 0;
+  margin: 0;
+}
+
+.risk-chip--standard {
+  --mat-chip-elevated-container-color: #e8f5e9;
+}
+.risk-chip--sma_0 {
+  --mat-chip-elevated-container-color: #fff3e0;
+}
+.risk-chip--sma_1 {
+  --mat-chip-elevated-container-color: #fff8e1;
+}
+.risk-chip--sma_2 {
+  --mat-chip-elevated-container-color: #fbe9e7;
+}
+.risk-chip--npa {
+  --mat-chip-elevated-container-color: #ffebee;
+}

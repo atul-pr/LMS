@@ -26,6 +26,13 @@ function extractErrorMessage(error: HttpErrorResponse): string {
     return payload;
   }
 
+  if (error.status === 403) {
+    return 'Access denied: you are not permitted to perform this action.';
+  }
+  if (error.status === 409) {
+    return 'Conflict: this record was modified or cannot change state right now.';
+  }
+
   return `Request failed (${error.status})`;
 }
 

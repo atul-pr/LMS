@@ -1,0 +1,131 @@
+<section class="detail-page">
+  <div class="detail-nav">
+    <a mat-button [routerLink]="backRoute()">&larr; Back</a>
+  </div>
+
+  @if (loading()) {
+    <div class="detail-loading">
+      <mat-spinner diameter="32" />
+    </div>
+  } @else if (application(); as app) {
+    <mat-card appearance="outlined">
+      <mat-card-header class="detail-header">
+        <div>
+          <mat-card-title>{{ app.applicationNumber }} — {{ app.productName }}</mat-card-title>
+          <mat-card-subtitle>
+            Customer ID: {{ app.customerId }} &bull; Product: {{ app.productCode }} &bull; Version:
+            {{ app.version }}
+          </mat-card-subtitle>
+        </div>
+        <app-loan-status-chip [status]="app.status" />
+      </mat-card-header>
+
+      <mat-card-content class="detail-grid">
+        <div><strong>Requested Amount:</strong> {{ app.requestedAmount | number: '1.2-2' }}</div>
+        <div><strong>Tenure:</strong> {{ app.tenureMonths }} months</div>
+        <div><strong>Proposed Rate:</strong> {{ app.proposedInterestRate }}% p.a.</div>
+        <div><strong>Purpose:</strong> {{ app.purpose }}</div>
+        <div><strong>KYC Result:</strong> {{ app.kycResult ?? 'Pending' }}</div>
+        <div><strong>Credit Score:</strong> {{ app.creditScore ?? 'Pending' }}</div>
+        @if (app.submittedAt) {
+          <div><strong>Submitted:</strong> {{ app.submittedAt | date: 'medium' }}</div>
+        }
+        @if (app.decidedAt) {
+          <div><strong>Decided:</strong> {{ app.decidedAt | date: 'medium' }}</div>
+        }
+        @if (app.rejectionReason) {
+          <div class="detail-full"><strong>Rejection Reason:</strong> {{ app.rejectionReason }}</div>
+        }
+      </mat-card-content>
+
+      @if (canEditOrSubmit() || canStartReview() || canDecide()) {
+        <mat-card-actions align="end" class="detail-actions">
+          @if (canEditOrSubmit()) {
+            <a
+              mat-stroked-button
+              [routerLink]="['/origination/apply']"
+              [queryParams]="{ id: app.id }"
+              [class.is-disabled]="actionInProgress()"
+            >
+              Edit Draft
+            </a>
+            <button
+              mat-flat-button
+              color="primary"
+              type="button"
+              [disabled]="actionInProgress()"
+              (click)="submitApplication()"
+            >
+              {{ actionInProgress() ? 'Submitting...' : 'Submit Application' }}
+            </button>
+          }
+
+          @if (canStartReview()) {
+            <button
+              mat-flat-button
+              color="primary"
+              type="button"
+              [disabled]="actionInProgress()"
+              (click)="startReview()"
+            >
+              {{ actionInProgress() ? 'Starting Review...' : 'Start Review' }}
+            </button>
+          }
+
+          @if (canDecide()) {
+            <button
+              mat-flat-button
+              color="primary"
+              type="button"
+              [disabled]="actionInProgress()"
+              (click)="openDecisionDialog('APPROVE')"
+            >
+              {{ actionInProgress() ? 'Processing...' : 'Approve' }}
+            </button>
+            <button
+              mat-flat-button
+              color="warn"
+              type="button"
+              [disabled]="actionInProgress()"
+              (click)="openDecisionDialog('REJECT')"
+            >
+              {{ actionInProgress() ? 'Processing...' : 'Reject' }}
+            </button>
+          }
+        </mat-card-actions>
+      }
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>Audit Timeline</mat-card-title>
+        <mat-card-subtitle>Oldest first</mat-card-subtitle>
+      </mat-card-header>
+      <mat-card-content>
+        @if (history().length === 0) {
+          <p class="empty-history">No status changes recorded yet.</p>
+        } @else {
+          <ol class="timeline-list">
+            @for (entry of history(); track entry.id) {
+              <li class="timeline-item">
+                <div class="timeline-title">
+                  <strong>{{ entry.action }}</strong>
+                  <span>({{ entry.oldValue }} &rarr; {{ entry.newValue }})</span>
+                </div>
+                <div class="timeline-meta">
+                  <span>Actor User ID: {{ entry.actorUserId ?? 'System' }}</span>
+                  <span>&bull;</span>
+                  <span>{{ entry.createdAt | date: 'medium' }}</span>
+                </div>
+              </li>
+            }
+          </ol>
+        }
+      </mat-card-content>
+    </mat-card>
+  } @else {
+    <mat-card appearance="outlined">
+      <mat-card-content>Loan application not found or inaccessible.</mat-card-content>
+    </mat-card>
+  }
+</section>

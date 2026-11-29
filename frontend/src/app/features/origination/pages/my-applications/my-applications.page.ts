@@ -2,7 +2,6 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, OnInit, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
-import { MatChipsModule } from '@angular/material/chips';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -11,6 +10,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
+import { LoanStatusChipComponent } from '../../components/loan-status-chip/loan-status-chip.component';
 import { AuditLogEntry } from '../../models/audit-log.model';
 import { LoanApplication, LoanStatus } from '../../models/loan-application.model';
 import { LoanApplicationService } from '../../services/loan-application.service';
@@ -24,11 +24,11 @@ import { LoanApplicationService } from '../../services/loan-application.service'
     MatCardModule,
     MatTableModule,
     MatPaginatorModule,
-    MatChipsModule,
     MatButtonModule,
     MatFormFieldModule,
     MatSelectModule,
     MatProgressSpinnerModule,
+    LoanStatusChipComponent,
   ],
   templateUrl: './my-applications.page.html',
   styleUrl: './my-applications.page.scss',
@@ -82,6 +82,9 @@ export class MyApplicationsPageComponent implements OnInit {
   }
 
   submitDraft(application: LoanApplication): void {
+    if (this.loading()) {
+      return;
+    }
     this.loading.set(true);
     this.applicationService
       .submit(application.id)
@@ -106,10 +109,6 @@ export class MyApplicationsPageComponent implements OnInit {
   closeHistory(): void {
     this.selectedApplication.set(null);
     this.historyEntries.set([]);
-  }
-
-  statusChipClass(status: LoanStatus): string {
-    return `status-chip status-chip--${status.toLowerCase()}`;
   }
 
   private loadApplications(): void {

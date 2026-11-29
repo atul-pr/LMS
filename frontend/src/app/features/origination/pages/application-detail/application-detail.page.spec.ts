@@ -1,0 +1,133 @@
+import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
+import { MatSnackBar } from '@angular/material/snack-bar';
+import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { Subject, of } from 'rxjs';
+import { RoleName } from '../../../../core/auth/auth.models';
+import { AuthService } from '../../../../core/auth/auth.service';
+import { AuditLogEntry } from '../../models/audit-log.model';
+import { LoanApplication, LoanStatus } from '../../models/loan-application.model';
+import { LoanApplicationService } from '../../services/loan-application.service';
+import { ApplicationDetailPageComponent } from './application-detail.page';
+
+describe('ApplicationDetailPageComponent', () => {
+  function buildApp(status: LoanStatus): LoanApplication {
+    return {
+      id: 55,
+      applicationNumber: 'APP-0055',
+      customerId: 11,
+      productId: 1,
+      productCode: 'PL-STD',
+      productName: 'Personal Loan Standard',
+      requestedAmount: 50000,
+      tenureMonths: 12,
+      proposedInterestRate: 12.5,
+      purpose: 'Home renovation',
+      status,
+      reviewedBy: status === 'UNDER_REVIEW' ? 201 : null,
+      reviewerId: status === 'UNDER_REVIEW' ? 201 : null,
+      approverId: null,
+      kycResult: status === 'UNDER_REVIEW' ? 'VERIFIED' : null,
+      creditScore: status === 'UNDER_REVIEW' ? 785 : null,
+      rejectionReason: null,
+      submittedAt: status !== 'DRAFT' ? '2026-11-29T12:05:00Z' : null,
+      decidedAt: null,
+      version: 1,
+      createdAt: '2026-11-29T12:00:00Z',
+      updatedAt: '2026-11-29T12:05:00Z',
+    };
+  }
+
+  const timeline: AuditLogEntry[] = [
+    {
+      id: 1,
+      actorUserId: 101,
+      entityType: 'LOAN_APPLICATION',
+      entityId: 55,
+      action: 'SUBMIT',
+      oldValue: 'DRAFT',
+      newValue: 'SUBMITTED',
+      createdAt: '2026-11-29T12:05:00Z',
+    },
+  ];
+
+  async function setup(
+    roles: RoleName[],
+    status: LoanStatus,
+    submitSpy = vi.fn(() => of(buildApp('SUBMITTED')))
+  ) {
+    await TestBed.configureTestingModule({
+      imports: [ApplicationDetailPageComponent],
+      providers: [
+        provideRouter([]),
+        {
+          provide: ActivatedRoute,
+          useValue: { snapshot: { paramMap: convertToParamMap({ id: '55' }) } },
+        },
+        { provide: MatSnackBar, useValue: { open: vi.fn() } },
+        { provide: MatDialog, useValue: { open: vi.fn() } },
+        {
+          provide: AuthService,
+          useValue: {
+            hasAnyRole: (allowed: readonly RoleName[]) => allowed.some((r) => roles.includes(r)),
+            homeRouteForCurrentUser: () => '/home/customer',
+          },
+        },
+        {
+          provide: LoanApplicationService,
+          useValue: {
+            getById: () => of(buildApp(status)),
+            getHistory: () => of(timeline),
+            submit: submitSpy,
+            startReview: () => of(buildApp('UNDER_REVIEW')),
+            approve: () => of(buildApp('APPROVED')),
+            reject: () => of(buildApp('REJECTED')),
+          },
+        },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(ApplicationDetailPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    return fixture;
+  }
+
+  it('shows role and status matching actions and renders audit timeline', async () => {
+    const officerFixture = await setup(['LOAN_OFFICER'], 'SUBMITTED');
+    const officerText = (officerFixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(officerText).toContain('Start Review');
+    expect(officerText).toContain('SUBMIT');
+    expect(officerText).not.toContain('Approve');
+    expect(officerText).not.toContain('Submit Application');
+  });
+
+  it('shows Approve and Reject only for APPROVER on UNDER_REVIEW', async () => {
+    const approverFixture = await setup(['APPROVER'], 'UNDER_REVIEW');
+    const text = (approverFixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Approve');
+    expect(text).toContain('Reject');
+    expect(text).not.toContain('Start Review');
+  });
+
+  it('prevents double-clicking while an action request is in flight', async () => {
+    const pending$ = new Subject<LoanApplication>();
+    const submitSpy = vi.fn(() => pending$.asObservable());
+    const fixture = await setup(['CUSTOMER'], 'DRAFT', submitSpy);
+
+    fixture.componentInstance.submitApplication();
+    fixture.detectChanges();
+    fixture.componentInstance.submitApplication();
+
+    expect(submitSpy).toHaveBeenCalledTimes(1);
+    const submitBtn = (fixture.nativeElement as HTMLElement).querySelector(
+      'button[color="primary"]'
+    ) as HTMLButtonElement;
+    expect(submitBtn.disabled).toBe(true);
+
+    pending$.next(buildApp('SUBMITTED'));
+    pending$.complete();
+    fixture.detectChanges();
+    expect(fixture.componentInstance['actionInProgress']()).toBe(false);
+  });
+});

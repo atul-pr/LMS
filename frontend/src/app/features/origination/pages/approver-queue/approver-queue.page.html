@@ -60,11 +60,13 @@
         <ng-container matColumnDef="actions">
           <th mat-header-cell *matHeaderCellDef>Actions</th>
           <td mat-cell *matCellDef="let app" class="row-actions">
+            <a mat-button [routerLink]="['/origination/applications', app.id]">View</a>
             @if (app.status === 'UNDER_REVIEW') {
               <button
                 mat-button
                 color="primary"
                 type="button"
+                [disabled]="loading()"
                 (click)="openDecisionDialog(app, 'APPROVE')"
               >
                 Approve
@@ -73,12 +75,11 @@
                 mat-button
                 color="warn"
                 type="button"
+                [disabled]="loading()"
                 (click)="openDecisionDialog(app, 'REJECT')"
               >
                 Reject
               </button>
-            } @else {
-              <span>—</span>
             }
           </td>
         </ng-container>

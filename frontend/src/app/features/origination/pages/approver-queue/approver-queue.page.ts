@@ -9,6 +9,7 @@ import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
+import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import {
   DecisionDialogComponent,
@@ -23,6 +24,7 @@ import { LoanApplicationService } from '../../services/loan-application.service'
   selector: 'app-approver-queue-page',
   imports: [
     DecimalPipe,
+    RouterLink,
     MatCardModule,
     MatTableModule,
     MatPaginatorModule,
@@ -80,6 +82,9 @@ export class ApproverQueuePageComponent implements OnInit {
   }
 
   openDecisionDialog(application: LoanApplication, mode: 'APPROVE' | 'REJECT'): void {
+    if (this.loading()) {
+      return;
+    }
     const ref = this.dialog.open<
       DecisionDialogComponent,
       DecisionDialogData,

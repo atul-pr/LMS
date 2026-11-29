@@ -1,0 +1,103 @@
+package com.truedue.lms.audit.service;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.truedue.lms.audit.dto.AuditLogResponse;
+import com.truedue.lms.audit.entity.AuditLog;
+import com.truedue.lms.audit.repository.AuditLogRepository;
+import com.truedue.lms.auth.security.AuthPrincipal;
+import java.lang.reflect.Method;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.Set;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+
+@ExtendWith(MockitoExtension.class)
+class AuditServiceTest {
+
+    private static final Instant FIXED_NOW = Instant.parse("2026-11-29T12:00:00Z");
+
+    @Mock
+    private AuditLogRepository auditLogRepository;
+
+    private AuditService auditService;
+
+    @BeforeEach
+    void setUp() {
+        auditService = new AuditService(auditLogRepository, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+    }
+
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
+    @Test
+    void recordCapturesCurrentUserFromSecurityContextAndSavesDetails() {
+        AuthPrincipal principal = new AuthPrincipal(201L, "officer@truedue.test", Set.of("LOAN_OFFICER"));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(principal, null, principal.authorities())
+        );
+
+        when(auditLogRepository.save(any(AuditLog.class))).thenAnswer(invocation -> {
+            AuditLog log = invocation.getArgument(0);
+            ReflectionTestUtils.setField(log, "id", 88L);
+            return log;
+        });
+
+        AuditLogResponse response = auditService.record(
+                "LOAN_APPLICATION",
+                55L,
+                "SUBMIT",
+                "DRAFT",
+                "SUBMITTED"
+        );
+
+        ArgumentCaptor<AuditLog> captor = ArgumentCaptor.forClass(AuditLog.class);
+        verify(auditLogRepository).save(captor.capture());
+        AuditLog saved = captor.getValue();
+
+        assertThat(saved.getActorUserId()).isEqualTo(201L);
+        assertThat(saved.getDetails()).containsEntry("oldValue", "DRAFT");
+        assertThat(saved.getDetails()).containsEntry("newValue", "SUBMITTED");
+
+        assertThat(response.id()).isEqualTo(88L);
+        assertThat(response.actorUserId()).isEqualTo(201L);
+        assertThat(response.entityType()).isEqualTo("LOAN_APPLICATION");
+        assertThat(response.entityId()).isEqualTo(55L);
+        assertThat(response.action()).isEqualTo("SUBMIT");
+        assertThat(response.oldValue()).isEqualTo("DRAFT");
+        assertThat(response.newValue()).isEqualTo("SUBMITTED");
+        assertThat(response.createdAt()).isEqualTo(FIXED_NOW);
+    }
+
+    @Test
+    void recordUsesRequiredTransactionPropagation() throws NoSuchMethodException {
+        Method method = AuditService.class.getMethod(
+                "record",
+                String.class,
+                Long.class,
+                String.class,
+                Object.class,
+                Object.class
+        );
+        Transactional transactional = method.getAnnotation(Transactional.class);
+        assertThat(transactional).isNotNull();
+        assertThat(transactional.propagation()).isEqualTo(Propagation.REQUIRED);
+    }
+}

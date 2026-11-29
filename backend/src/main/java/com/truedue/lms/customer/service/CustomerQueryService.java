@@ -1,6 +1,7 @@
 package com.truedue.lms.customer.service;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Optional;
 
 /**
@@ -16,6 +17,9 @@ public interface CustomerQueryService {
             Long id,
             Long userId,
             String fullName,
+            String email,
+            String nationalIdMasked,
+            LocalDate dateOfBirth,
             String kycStatus,
             BigDecimal monthlyIncome
     ) {

@@ -4,6 +4,7 @@ import com.truedue.lms.auth.security.AuthPrincipal;
 import com.truedue.lms.common.dto.PagedResponse;
 import com.truedue.lms.origination.dto.CreateLoanApplicationDraftRequest;
 import com.truedue.lms.origination.dto.LoanApplicationResponse;
+import com.truedue.lms.origination.dto.RejectLoanApplicationRequest;
 import com.truedue.lms.origination.dto.UpdateLoanApplicationDraftRequest;
 import com.truedue.lms.origination.service.LoanApplicationService;
 import com.truedue.lms.origination.statemachine.LoanStatus;
@@ -62,6 +63,34 @@ public class LoanApplicationController {
             @AuthenticationPrincipal AuthPrincipal principal
     ) {
         return ResponseEntity.ok(loanApplicationService.submit(id, principal));
+    }
+
+    @PostMapping("/{id}/start-review")
+    @PreAuthorize("hasRole('LOAN_OFFICER')")
+    public ResponseEntity<LoanApplicationResponse> startReview(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthPrincipal principal
+    ) {
+        return ResponseEntity.ok(loanApplicationService.startReview(id, principal));
+    }
+
+    @PostMapping("/{id}/approve")
+    @PreAuthorize("hasRole('APPROVER')")
+    public ResponseEntity<LoanApplicationResponse> approve(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthPrincipal principal
+    ) {
+        return ResponseEntity.ok(loanApplicationService.approve(id, principal));
+    }
+
+    @PostMapping("/{id}/reject")
+    @PreAuthorize("hasRole('APPROVER')")
+    public ResponseEntity<LoanApplicationResponse> reject(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthPrincipal principal,
+            @Valid @RequestBody RejectLoanApplicationRequest request
+    ) {
+        return ResponseEntity.ok(loanApplicationService.reject(id, principal, request.reason()));
     }
 
     @GetMapping("/{id}")

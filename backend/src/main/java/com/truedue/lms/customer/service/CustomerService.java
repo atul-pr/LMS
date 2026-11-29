@@ -113,6 +113,9 @@ public class CustomerService implements CustomerQueryService {
                 customer.getId(),
                 customer.getUserId(),
                 customer.getFullName(),
+                customer.getEmail(),
+                customer.getNationalIdMasked(),
+                customer.getDateOfBirth(),
                 customer.getKycStatus().name(),
                 customer.getMonthlyIncome()
         );

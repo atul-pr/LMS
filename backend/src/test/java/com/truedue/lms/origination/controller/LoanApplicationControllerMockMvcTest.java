@@ -22,6 +22,7 @@ import com.truedue.lms.auth.security.SecurityConfig;
 import com.truedue.lms.auth.service.JwtService;
 import com.truedue.lms.common.config.TimeConfig;
 import com.truedue.lms.common.dto.PagedResponse;
+import com.truedue.lms.common.exception.ForbiddenException;
 import com.truedue.lms.common.exception.GlobalExceptionHandler;
 import com.truedue.lms.origination.dto.LoanApplicationResponse;
 import com.truedue.lms.origination.entity.LoanApplication;
@@ -171,6 +172,51 @@ class LoanApplicationControllerMockMvcTest {
                 .andExpect(jsonPath("$.totalElements").value(1));
     }
 
+    @Test
+    void loanOfficerCanStartReview() throws Exception {
+        String officerToken = issueToken(201L, "officer@truedue.test", RoleName.LOAN_OFFICER);
+        when(loanApplicationService.startReview(eq(55L), any(AuthPrincipal.class)))
+                .thenReturn(sampleResponse(55L, "UNDER_REVIEW", 2L));
+
+        mockMvc.perform(post("/api/loan-applications/55/start-review")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + officerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UNDER_REVIEW"))
+                .andExpect(jsonPath("$.reviewerId").value(201))
+                .andExpect(jsonPath("$.kycResult").value("VERIFIED"))
+                .andExpect(jsonPath("$.creditScore").value(762));
+    }
+
+    @Test
+    void approverReceives403WithClearMessageOnMakerCheckerViolation() throws Exception {
+        String approverToken = issueToken(201L, "approver@truedue.test", RoleName.APPROVER);
+        when(loanApplicationService.approve(eq(55L), any(AuthPrincipal.class)))
+                .thenThrow(new ForbiddenException(
+                        "MAKER_CHECKER_VIOLATION",
+                        "Approver cannot be the user who reviewed the application"
+                ));
+
+        mockMvc.perform(post("/api/loan-applications/55/approve")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + approverToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.code").value("MAKER_CHECKER_VIOLATION"))
+                .andExpect(jsonPath("$.message").value("Approver cannot be the user who reviewed the application"));
+    }
+
+    @Test
+    void rejectRequiresNonBlankReason() throws Exception {
+        String approverToken = issueToken(301L, "approver@truedue.test", RoleName.APPROVER);
+
+        mockMvc.perform(post("/api/loan-applications/55/reject")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + approverToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors.reason").exists());
+    }
+
     private LoanApplicationResponse sampleResponse(Long id, String status, Long version) {
         Instant now = Instant.parse("2026-11-29T12:00:00Z");
         return new LoanApplicationResponse(
@@ -185,7 +231,11 @@ class LoanApplicationControllerMockMvcTest {
                 new BigDecimal("12.5000"),
                 "Home renovation",
                 status,
+                "UNDER_REVIEW".equals(status) ? 201L : null,
+                "UNDER_REVIEW".equals(status) ? 201L : null,
                 null,
+                "UNDER_REVIEW".equals(status) ? "VERIFIED" : null,
+                "UNDER_REVIEW".equals(status) ? 762 : null,
                 null,
                 "SUBMITTED".equals(status) ? now : null,
                 null,

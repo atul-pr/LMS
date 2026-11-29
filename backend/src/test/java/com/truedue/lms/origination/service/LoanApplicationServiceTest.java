@@ -7,13 +7,19 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.truedue.lms.audit.service.AuditService;
 import com.truedue.lms.auth.entity.RoleName;
 import com.truedue.lms.auth.security.AuthPrincipal;
 import com.truedue.lms.common.dto.PagedResponse;
 import com.truedue.lms.common.exception.BadRequestException;
 import com.truedue.lms.common.exception.ConflictException;
+import com.truedue.lms.common.exception.ForbiddenException;
 import com.truedue.lms.customer.service.CustomerQueryService;
 import com.truedue.lms.customer.service.CustomerQueryService.CustomerSummary;
+import com.truedue.lms.integration.CreditScoreService;
+import com.truedue.lms.integration.CreditScoreService.CreditScoreResult;
+import com.truedue.lms.integration.KycService;
+import com.truedue.lms.integration.KycService.KycResult;
 import com.truedue.lms.origination.dto.CreateLoanApplicationDraftRequest;
 import com.truedue.lms.origination.dto.LoanApplicationResponse;
 import com.truedue.lms.origination.dto.UpdateLoanApplicationDraftRequest;
@@ -27,6 +33,7 @@ import com.truedue.lms.origination.statemachine.LoanStatus;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
@@ -62,6 +69,15 @@ class LoanApplicationServiceTest {
     @Mock
     private LoanStateMachine loanStateMachine;
 
+    @Mock
+    private KycService kycService;
+
+    @Mock
+    private CreditScoreService creditScoreService;
+
+    @Mock
+    private AuditService auditService;
+
     private LoanApplicationService service;
 
     @BeforeEach
@@ -71,6 +87,9 @@ class LoanApplicationServiceTest {
                 loanProductRepository,
                 customerQueryService,
                 loanStateMachine,
+                kycService,
+                creditScoreService,
+                auditService,
                 Clock.fixed(FIXED_NOW, ZoneOffset.UTC)
         );
     }
@@ -78,7 +97,7 @@ class LoanApplicationServiceTest {
     @Test
     void createDraftSucceedsWithinProductLimits() {
         AuthPrincipal customerPrincipal = new AuthPrincipal(101L, "customer@truedue.test", Set.of("CUSTOMER"));
-        CustomerSummary customer = new CustomerSummary(11L, 101L, "Aarav Mehta", "VERIFIED", new BigDecimal("80000.00"));
+        CustomerSummary customer = customerSummary(11L, 101L, "Aarav Mehta");
         LoanProduct product = activeProduct(1L);
 
         when(customerQueryService.findByUserId(101L)).thenReturn(Optional.of(customer));
@@ -104,7 +123,7 @@ class LoanApplicationServiceTest {
     @Test
     void createDraftRejectsAmountOutsideProductLimits() {
         AuthPrincipal customerPrincipal = new AuthPrincipal(101L, "customer@truedue.test", Set.of("CUSTOMER"));
-        CustomerSummary customer = new CustomerSummary(11L, 101L, "Aarav Mehta", "VERIFIED", new BigDecimal("80000.00"));
+        CustomerSummary customer = customerSummary(11L, 101L, "Aarav Mehta");
         LoanProduct product = activeProduct(1L);
 
         when(customerQueryService.findByUserId(101L)).thenReturn(Optional.of(customer));
@@ -119,7 +138,7 @@ class LoanApplicationServiceTest {
     @Test
     void createDraftRejectsTenureOutsideProductLimits() {
         AuthPrincipal customerPrincipal = new AuthPrincipal(101L, "customer@truedue.test", Set.of("CUSTOMER"));
-        CustomerSummary customer = new CustomerSummary(11L, 101L, "Aarav Mehta", "VERIFIED", new BigDecimal("80000.00"));
+        CustomerSummary customer = customerSummary(11L, 101L, "Aarav Mehta");
         LoanProduct product = activeProduct(1L);
 
         when(customerQueryService.findByUserId(101L)).thenReturn(Optional.of(customer));
@@ -134,7 +153,7 @@ class LoanApplicationServiceTest {
     @Test
     void updateDraftThrowsOptimisticLockFailureOnVersionMismatch() {
         AuthPrincipal customerPrincipal = new AuthPrincipal(101L, "customer@truedue.test", Set.of("CUSTOMER"));
-        CustomerSummary customer = new CustomerSummary(11L, 101L, "Aarav Mehta", "VERIFIED", new BigDecimal("80000.00"));
+        CustomerSummary customer = customerSummary(11L, 101L, "Aarav Mehta");
         LoanApplication existing = draftApplication(55L, 11L, activeProduct(1L), 2L);
 
         when(loanApplicationRepository.findWithProductById(55L)).thenReturn(Optional.of(existing));
@@ -151,7 +170,7 @@ class LoanApplicationServiceTest {
     @Test
     void updateDraftRejectsSubmittedApplication() {
         AuthPrincipal customerPrincipal = new AuthPrincipal(101L, "customer@truedue.test", Set.of("CUSTOMER"));
-        CustomerSummary customer = new CustomerSummary(11L, 101L, "Aarav Mehta", "VERIFIED", new BigDecimal("80000.00"));
+        CustomerSummary customer = customerSummary(11L, 101L, "Aarav Mehta");
         LoanApplication existing = draftApplication(55L, 11L, activeProduct(1L), 1L);
         existing.markSubmitted(FIXED_NOW);
 
@@ -167,9 +186,9 @@ class LoanApplicationServiceTest {
     }
 
     @Test
-    void submitDelegatesToLoanStateMachineAndMarksSubmitted() {
+    void submitDelegatesToLoanStateMachineAndRecordsAudit() {
         AuthPrincipal customerPrincipal = new AuthPrincipal(101L, "customer@truedue.test", Set.of("CUSTOMER"));
-        CustomerSummary customer = new CustomerSummary(11L, 101L, "Aarav Mehta", "VERIFIED", new BigDecimal("80000.00"));
+        CustomerSummary customer = customerSummary(11L, 101L, "Aarav Mehta");
         LoanApplication existing = draftApplication(55L, 11L, activeProduct(1L), 0L);
 
         when(loanApplicationRepository.findWithProductById(55L)).thenReturn(Optional.of(existing));
@@ -179,8 +198,88 @@ class LoanApplicationServiceTest {
         LoanApplicationResponse response = service.submit(55L, customerPrincipal);
 
         verify(loanStateMachine).validateTransition(LoanStatus.DRAFT, LoanStatus.SUBMITTED, RoleName.CUSTOMER);
+        verify(auditService).record("LOAN_APPLICATION", 55L, "SUBMIT", "DRAFT", "SUBMITTED");
         assertThat(response.status()).isEqualTo("SUBMITTED");
         assertThat(response.submittedAt()).isEqualTo(FIXED_NOW);
+    }
+
+    @Test
+    void startReviewRunsKycAndCreditChecksAndRecordsAudit() {
+        AuthPrincipal officer = new AuthPrincipal(201L, "officer@truedue.test", Set.of("LOAN_OFFICER"));
+        CustomerSummary applicant = customerSummary(11L, 101L, "Aarav Mehta");
+        LoanApplication existing = draftApplication(55L, 11L, activeProduct(1L), 1L);
+        existing.markSubmitted(FIXED_NOW);
+
+        when(loanApplicationRepository.findWithProductById(55L)).thenReturn(Optional.of(existing));
+        when(customerQueryService.findById(11L)).thenReturn(Optional.of(applicant));
+        when(kycService.verify(any())).thenReturn(new KycResult(true, "VERIFIED", "MOCK-KYC-1234", "Passed"));
+        when(creditScoreService.evaluate(any())).thenReturn(new CreditScoreResult(762, "LOW", "MOCK-BUR-1234"));
+        when(loanApplicationRepository.save(existing)).thenReturn(existing);
+
+        LoanApplicationResponse response = service.startReview(55L, officer);
+
+        verify(loanStateMachine).validateTransition(LoanStatus.SUBMITTED, LoanStatus.UNDER_REVIEW, RoleName.LOAN_OFFICER);
+        verify(auditService).record("LOAN_APPLICATION", 55L, "START_REVIEW", "SUBMITTED", "UNDER_REVIEW");
+        assertThat(response.status()).isEqualTo("UNDER_REVIEW");
+        assertThat(response.reviewerId()).isEqualTo(201L);
+        assertThat(response.kycResult()).isEqualTo("VERIFIED");
+        assertThat(response.creditScore()).isEqualTo(762);
+    }
+
+    @Test
+    void approveSucceedsForIndependentApproverAndRecordsAudit() {
+        AuthPrincipal approver = new AuthPrincipal(301L, "approver@truedue.test", Set.of("APPROVER"));
+        CustomerSummary applicant = customerSummary(11L, 101L, "Aarav Mehta");
+        LoanApplication existing = underReviewApplication(55L, 11L, 201L);
+
+        when(loanApplicationRepository.findWithProductById(55L)).thenReturn(Optional.of(existing));
+        when(customerQueryService.findById(11L)).thenReturn(Optional.of(applicant));
+        when(loanApplicationRepository.save(existing)).thenReturn(existing);
+
+        LoanApplicationResponse response = service.approve(55L, approver);
+
+        verify(loanStateMachine).validateTransition(LoanStatus.UNDER_REVIEW, LoanStatus.APPROVED, RoleName.APPROVER);
+        verify(auditService).record("LOAN_APPLICATION", 55L, "APPROVE", "UNDER_REVIEW", "APPROVED");
+        assertThat(response.status()).isEqualTo("APPROVED");
+        assertThat(response.approverId()).isEqualTo(301L);
+    }
+
+    @Test
+    void approveRejectsCreatorOrReviewerAsMakerCheckerViolation() {
+        CustomerSummary applicant = customerSummary(11L, 101L, "Aarav Mehta");
+        LoanApplication existing = underReviewApplication(55L, 11L, 201L);
+
+        when(loanApplicationRepository.findWithProductById(55L)).thenReturn(Optional.of(existing));
+        when(customerQueryService.findById(11L)).thenReturn(Optional.of(applicant));
+
+        AuthPrincipal creatorWithApproverRole = new AuthPrincipal(101L, "creator@truedue.test", Set.of("APPROVER"));
+        assertThatThrownBy(() -> service.approve(55L, creatorWithApproverRole))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessageContaining("created the application");
+
+        AuthPrincipal reviewerWithApproverRole = new AuthPrincipal(201L, "reviewer@truedue.test", Set.of("APPROVER"));
+        assertThatThrownBy(() -> service.approve(55L, reviewerWithApproverRole))
+                .isInstanceOf(ForbiddenException.class)
+                .hasMessageContaining("reviewed the application");
+    }
+
+    @Test
+    void rejectSavesReasonApproverAndAudit() {
+        AuthPrincipal approver = new AuthPrincipal(301L, "approver@truedue.test", Set.of("APPROVER"));
+        CustomerSummary applicant = customerSummary(11L, 101L, "Aarav Mehta");
+        LoanApplication existing = underReviewApplication(55L, 11L, 201L);
+
+        when(loanApplicationRepository.findWithProductById(55L)).thenReturn(Optional.of(existing));
+        when(customerQueryService.findById(11L)).thenReturn(Optional.of(applicant));
+        when(loanApplicationRepository.save(existing)).thenReturn(existing);
+
+        LoanApplicationResponse response = service.reject(55L, approver, " Insufficient income ");
+
+        verify(loanStateMachine).validateTransition(LoanStatus.UNDER_REVIEW, LoanStatus.REJECTED, RoleName.APPROVER);
+        verify(auditService).record("LOAN_APPLICATION", 55L, "REJECT", "UNDER_REVIEW", "REJECTED");
+        assertThat(response.status()).isEqualTo("REJECTED");
+        assertThat(response.approverId()).isEqualTo(301L);
+        assertThat(response.rejectionReason()).isEqualTo("Insufficient income");
     }
 
     @Test
@@ -189,9 +288,7 @@ class LoanApplicationServiceTest {
         when(loanApplicationRepository.findWithProductById(55L)).thenReturn(Optional.of(existing));
 
         AuthPrincipal otherCustomer = new AuthPrincipal(102L, "other@truedue.test", Set.of("CUSTOMER"));
-        when(customerQueryService.findByUserId(102L)).thenReturn(Optional.of(
-                new CustomerSummary(12L, 102L, "Other Customer", "VERIFIED", new BigDecimal("50000.00"))
-        ));
+        when(customerQueryService.findByUserId(102L)).thenReturn(Optional.of(customerSummary(12L, 102L, "Other Customer")));
         assertThatThrownBy(() -> service.getById(55L, otherCustomer))
                 .isInstanceOf(AccessDeniedException.class);
 
@@ -215,6 +312,19 @@ class LoanApplicationServiceTest {
         Pageable badSortPage = PageRequest.of(0, 10, Sort.by("purpose"));
         assertThatThrownBy(() -> service.list(officer, null, badSortPage))
                 .isInstanceOf(BadRequestException.class);
+    }
+
+    private CustomerSummary customerSummary(Long id, Long userId, String fullName) {
+        return new CustomerSummary(
+                id,
+                userId,
+                fullName,
+                "customer@truedue.test",
+                "XXXX-XXXX-4321",
+                LocalDate.of(1994, 5, 14),
+                "VERIFIED",
+                new BigDecimal("80000.00")
+        );
     }
 
     private LoanProduct activeProduct(Long id) {
@@ -246,6 +356,13 @@ class LoanApplicationServiceTest {
         );
         ReflectionTestUtils.setField(app, "id", id);
         ReflectionTestUtils.setField(app, "version", version);
+        return app;
+    }
+
+    private LoanApplication underReviewApplication(Long id, Long customerId, Long reviewerId) {
+        LoanApplication app = draftApplication(id, customerId, activeProduct(1L), 2L);
+        app.markSubmitted(FIXED_NOW);
+        app.markUnderReview(reviewerId, "VERIFIED", 762, FIXED_NOW);
         return app;
     }
 }

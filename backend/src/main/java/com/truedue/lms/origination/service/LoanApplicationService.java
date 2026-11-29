@@ -1,13 +1,21 @@
 package com.truedue.lms.origination.service;
 
+import com.truedue.lms.audit.service.AuditService;
 import com.truedue.lms.auth.entity.RoleName;
 import com.truedue.lms.auth.security.AuthPrincipal;
 import com.truedue.lms.common.dto.PagedResponse;
 import com.truedue.lms.common.exception.BadRequestException;
 import com.truedue.lms.common.exception.ConflictException;
+import com.truedue.lms.common.exception.ForbiddenException;
 import com.truedue.lms.common.exception.NotFoundException;
 import com.truedue.lms.customer.service.CustomerQueryService;
 import com.truedue.lms.customer.service.CustomerQueryService.CustomerSummary;
+import com.truedue.lms.integration.CreditScoreService;
+import com.truedue.lms.integration.CreditScoreService.CreditApplicant;
+import com.truedue.lms.integration.CreditScoreService.CreditScoreResult;
+import com.truedue.lms.integration.KycService;
+import com.truedue.lms.integration.KycService.KycApplicant;
+import com.truedue.lms.integration.KycService.KycResult;
 import com.truedue.lms.origination.dto.CreateLoanApplicationDraftRequest;
 import com.truedue.lms.origination.dto.LoanApplicationResponse;
 import com.truedue.lms.origination.dto.UpdateLoanApplicationDraftRequest;
@@ -36,12 +44,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Orchestrates loan application draft lifecycle, product limit validation, and state transitions.
+ * Orchestrates loan application draft lifecycle, review checks, maker-checker decisions, and auditing.
  */
 @Service
 @RequiredArgsConstructor
 public class LoanApplicationService {
 
+    private static final String AUDIT_ENTITY_TYPE = "LOAN_APPLICATION";
     private static final Set<String> STAFF_ROLES = Set.of(
             RoleName.LOAN_OFFICER.name(),
             RoleName.APPROVER.name(),
@@ -59,6 +68,9 @@ public class LoanApplicationService {
     private final LoanProductRepository loanProductRepository;
     private final CustomerQueryService customerQueryService;
     private final LoanStateMachine loanStateMachine;
+    private final KycService kycService;
+    private final CreditScoreService creditScoreService;
+    private final AuditService auditService;
     private final Clock clock;
 
     @Transactional
@@ -122,7 +134,8 @@ public class LoanApplicationService {
         CustomerSummary callerCustomer = requireCustomerForUser(principal.userId());
         verifyCustomerOwnership(application, callerCustomer);
 
-        enforceTransition(application.getStatus(), LoanStatus.SUBMITTED, principal);
+        LoanStatus previousStatus = application.getStatus();
+        enforceTransition(previousStatus, LoanStatus.SUBMITTED, principal);
         validateProductLimits(
                 application.getProduct(),
                 application.getRequestedAmount(),
@@ -130,31 +143,68 @@ public class LoanApplicationService {
         );
 
         application.markSubmitted(Instant.now(clock));
-        return toResponse(loanApplicationRepository.save(application));
+        LoanApplication saved = loanApplicationRepository.save(application);
+        auditService.record(AUDIT_ENTITY_TYPE, saved.getId(), "SUBMIT", previousStatus.name(), saved.getStatus().name());
+        return toResponse(saved);
     }
 
     @Transactional
     public LoanApplicationResponse startReview(Long id, AuthPrincipal principal) {
         LoanApplication application = requireApplication(id);
-        enforceTransition(application.getStatus(), LoanStatus.UNDER_REVIEW, principal);
-        application.markUnderReview(principal.userId(), Instant.now(clock));
-        return toResponse(loanApplicationRepository.save(application));
+        LoanStatus previousStatus = application.getStatus();
+        enforceTransition(previousStatus, LoanStatus.UNDER_REVIEW, principal);
+
+        CustomerSummary applicant = customerQueryService.findById(application.getCustomerId())
+                .orElseThrow(() -> new NotFoundException("Customer profile not found: " + application.getCustomerId()));
+
+        KycResult kycResult = kycService.verify(new KycApplicant(
+                applicant.fullName(),
+                applicant.email(),
+                applicant.nationalIdMasked(),
+                applicant.dateOfBirth()
+        ));
+        CreditScoreResult creditResult = creditScoreService.evaluate(new CreditApplicant(
+                applicant.fullName(),
+                applicant.nationalIdMasked(),
+                applicant.dateOfBirth(),
+                applicant.monthlyIncome()
+        ));
+
+        application.markUnderReview(
+                principal.userId(),
+                kycResult.status(),
+                creditResult.score(),
+                Instant.now(clock)
+        );
+        LoanApplication saved = loanApplicationRepository.save(application);
+        auditService.record(AUDIT_ENTITY_TYPE, saved.getId(), "START_REVIEW", previousStatus.name(), saved.getStatus().name());
+        return toResponse(saved);
     }
 
     @Transactional
     public LoanApplicationResponse approve(Long id, AuthPrincipal principal) {
         LoanApplication application = requireApplication(id);
-        enforceTransition(application.getStatus(), LoanStatus.APPROVED, principal);
+        LoanStatus previousStatus = application.getStatus();
+        enforceTransition(previousStatus, LoanStatus.APPROVED, principal);
+        verifyMakerChecker(application, principal);
+
         application.markApproved(principal.userId(), Instant.now(clock));
-        return toResponse(loanApplicationRepository.save(application));
+        LoanApplication saved = loanApplicationRepository.save(application);
+        auditService.record(AUDIT_ENTITY_TYPE, saved.getId(), "APPROVE", previousStatus.name(), saved.getStatus().name());
+        return toResponse(saved);
     }
 
     @Transactional
     public LoanApplicationResponse reject(Long id, AuthPrincipal principal, String reason) {
         LoanApplication application = requireApplication(id);
-        enforceTransition(application.getStatus(), LoanStatus.REJECTED, principal);
+        LoanStatus previousStatus = application.getStatus();
+        enforceTransition(previousStatus, LoanStatus.REJECTED, principal);
+        verifyMakerChecker(application, principal);
+
         application.markRejected(principal.userId(), reason.trim(), Instant.now(clock));
-        return toResponse(loanApplicationRepository.save(application));
+        LoanApplication saved = loanApplicationRepository.save(application);
+        auditService.record(AUDIT_ENTITY_TYPE, saved.getId(), "REJECT", previousStatus.name(), saved.getStatus().name());
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -240,6 +290,24 @@ public class LoanApplicationService {
         }
     }
 
+    private void verifyMakerChecker(LoanApplication application, AuthPrincipal approver) {
+        CustomerSummary applicant = customerQueryService.findById(application.getCustomerId())
+                .orElseThrow(() -> new NotFoundException("Customer profile not found: " + application.getCustomerId()));
+
+        if (approver.userId().equals(applicant.userId())) {
+            throw new ForbiddenException(
+                    "MAKER_CHECKER_VIOLATION",
+                    "Approver cannot be the user who created the application"
+            );
+        }
+        if (approver.userId().equals(application.getReviewerId())) {
+            throw new ForbiddenException(
+                    "MAKER_CHECKER_VIOLATION",
+                    "Approver cannot be the user who reviewed the application"
+            );
+        }
+    }
+
     private boolean isStaff(AuthPrincipal principal) {
         return principal.roles().stream().anyMatch(STAFF_ROLES::contains);
     }
@@ -291,6 +359,10 @@ public class LoanApplicationService {
                 app.getPurpose(),
                 app.getStatus().name(),
                 app.getReviewedBy(),
+                app.getReviewerId(),
+                app.getApproverId(),
+                app.getKycResult(),
+                app.getCreditScore(),
                 app.getRejectionReason(),
                 app.getSubmittedAt(),
                 app.getDecidedAt(),

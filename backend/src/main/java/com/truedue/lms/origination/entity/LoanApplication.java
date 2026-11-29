@@ -42,6 +42,18 @@ public class LoanApplication {
     @Column(name = "reviewed_by")
     private Long reviewedBy;
 
+    @Column(name = "reviewer_id")
+    private Long reviewerId;
+
+    @Column(name = "approver_id")
+    private Long approverId;
+
+    @Column(name = "kyc_result", length = 20)
+    private String kycResult;
+
+    @Column(name = "credit_score")
+    private Integer creditScore;
+
     @Column(name = "requested_amount", nullable = false, precision = 19, scale = 2)
     private BigDecimal requestedAmount;
 
@@ -119,15 +131,19 @@ public class LoanApplication {
         this.updatedAt = now;
     }
 
-    public void markUnderReview(Long reviewerUserId, Instant now) {
+    public void markUnderReview(Long reviewerUserId, String kycResult, Integer creditScore, Instant now) {
         this.status = LoanStatus.UNDER_REVIEW;
         this.reviewedBy = reviewerUserId;
+        this.reviewerId = reviewerUserId;
+        this.kycResult = kycResult;
+        this.creditScore = creditScore;
         this.updatedAt = now;
     }
 
     public void markApproved(Long approverUserId, Instant now) {
         this.status = LoanStatus.APPROVED;
         this.reviewedBy = approverUserId;
+        this.approverId = approverUserId;
         this.decidedAt = now;
         this.updatedAt = now;
     }
@@ -135,6 +151,7 @@ public class LoanApplication {
     public void markRejected(Long approverUserId, String reason, Instant now) {
         this.status = LoanStatus.REJECTED;
         this.reviewedBy = approverUserId;
+        this.approverId = approverUserId;
         this.rejectionReason = reason;
         this.decidedAt = now;
         this.updatedAt = now;

@@ -9,6 +9,8 @@ import com.truedue.lms.common.exception.BadRequestException;
 import com.truedue.lms.common.exception.ConflictException;
 import com.truedue.lms.common.exception.ForbiddenException;
 import com.truedue.lms.common.exception.NotFoundException;
+import com.truedue.lms.common.outbox.NotificationOutboxEventHandler;
+import com.truedue.lms.common.outbox.OutboxService;
 import com.truedue.lms.customer.service.CustomerQueryService;
 import com.truedue.lms.customer.service.CustomerQueryService.CustomerSummary;
 import com.truedue.lms.integration.CreditScoreService;
@@ -72,6 +74,7 @@ public class LoanApplicationService {
     private final KycService kycService;
     private final CreditScoreService creditScoreService;
     private final AuditService auditService;
+    private final OutboxService outboxService;
     private final Clock clock;
 
     @Transactional
@@ -189,9 +192,22 @@ public class LoanApplicationService {
         enforceTransition(previousStatus, LoanStatus.APPROVED, principal);
         verifyMakerChecker(application, principal);
 
-        application.markApproved(principal.userId(), Instant.now(clock));
+        Instant decidedAt = Instant.now(clock);
+        application.markApproved(principal.userId(), decidedAt);
         LoanApplication saved = loanApplicationRepository.save(application);
         auditService.record(AUDIT_ENTITY_TYPE, saved.getId(), "APPROVE", previousStatus.name(), saved.getStatus().name());
+        outboxService.enqueue(
+                NotificationOutboxEventHandler.EVENT_LOAN_APPROVED,
+                saved.getId(),
+                java.util.Map.of(
+                        "applicationId", saved.getId(),
+                        "applicationNumber", saved.getApplicationNumber(),
+                        "customerId", saved.getCustomerId(),
+                        "approvedByUserId", principal.userId(),
+                        "requestedAmount", saved.getRequestedAmount(),
+                        "decidedAt", decidedAt.toString()
+                )
+        );
         return toResponse(saved);
     }
 

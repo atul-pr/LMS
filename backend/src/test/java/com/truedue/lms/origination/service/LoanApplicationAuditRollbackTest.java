@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 
 import com.truedue.lms.audit.repository.AuditLogRepository;
 import com.truedue.lms.audit.service.AuditService;
+import com.truedue.lms.common.outbox.OutboxService;
 import com.truedue.lms.auth.entity.RoleName;
 import com.truedue.lms.auth.security.AuthPrincipal;
 import com.truedue.lms.customer.service.CustomerQueryService;
@@ -211,6 +212,11 @@ class LoanApplicationAuditRollbackTest {
         }
 
         @Bean
+        OutboxService outboxService() {
+            return mock(OutboxService.class);
+        }
+
+        @Bean
         LoanApplicationService loanApplicationService(
                 LoanApplicationRepository loanApplicationRepository,
                 LoanProductRepository loanProductRepository,
@@ -219,6 +225,7 @@ class LoanApplicationAuditRollbackTest {
                 KycService kycService,
                 CreditScoreService creditScoreService,
                 AuditService auditService,
+                OutboxService outboxService,
                 Clock clock
         ) {
             return new LoanApplicationService(
@@ -229,6 +236,7 @@ class LoanApplicationAuditRollbackTest {
                     kycService,
                     creditScoreService,
                     auditService,
+                    outboxService,
                     clock
             );
         }

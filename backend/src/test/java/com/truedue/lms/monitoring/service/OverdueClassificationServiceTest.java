@@ -9,6 +9,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import com.truedue.lms.audit.service.AuditService;
+import com.truedue.lms.common.outbox.OutboxService;
 import com.truedue.lms.monitoring.config.MonitoringProperties;
 import com.truedue.lms.monitoring.config.SchedulingConfig;
 import com.truedue.lms.monitoring.domain.OverdueClassification;
@@ -320,10 +321,16 @@ class OverdueClassificationServiceTest {
         }
 
         @Bean
+        OutboxService outboxService() {
+            return mock(OutboxService.class);
+        }
+
+        @Bean
         OverdueClassificationService overdueClassificationService(
                 JdbcTemplate jdbcTemplate,
                 PlatformTransactionManager transactionManager,
                 AuditService auditService,
+                OutboxService outboxService,
                 MonitoringProperties monitoringProperties,
                 Clock clock
         ) {
@@ -331,6 +338,7 @@ class OverdueClassificationServiceTest {
                     jdbcTemplate,
                     transactionManager,
                     auditService,
+                    outboxService,
                     monitoringProperties,
                     clock
             );

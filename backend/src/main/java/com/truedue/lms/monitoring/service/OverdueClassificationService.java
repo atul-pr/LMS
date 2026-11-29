@@ -1,6 +1,8 @@
 package com.truedue.lms.monitoring.service;
 
 import com.truedue.lms.audit.service.AuditService;
+import com.truedue.lms.common.outbox.NotificationOutboxEventHandler;
+import com.truedue.lms.common.outbox.OutboxService;
 import com.truedue.lms.loanaccount.entity.LoanAccountStatus;
 import com.truedue.lms.monitoring.config.MonitoringProperties;
 import com.truedue.lms.monitoring.domain.OverdueClassification;
@@ -75,6 +77,7 @@ public class OverdueClassificationService {
     private final JdbcTemplate jdbcTemplate;
     private final PlatformTransactionManager transactionManager;
     private final AuditService auditService;
+    private final OutboxService outboxService;
     private final MonitoringProperties monitoringProperties;
     private final Clock clock;
 
@@ -202,16 +205,29 @@ public class OverdueClassificationService {
             batchInsertHistory(historyInserts, today, now);
         }
         for (NpaTransition transition : npaTransitions) {
+            Map<String, Object> oldState = Map.of(
+                    "classification", transition.oldClassification().name(),
+                    "dpd", transition.oldDpd()
+            );
+            Map<String, Object> newState = Map.of(
+                    "classification", OverdueClassification.NPA.name(),
+                    "dpd", transition.newDpd(),
+                    "classifiedDate", today.toString()
+            );
             auditService.record(
                     "LOAN_ACCOUNT",
                     transition.loanAccountId(),
                     "CLASSIFIED_NPA",
+                    oldState,
+                    newState
+            );
+            outboxService.enqueue(
+                    NotificationOutboxEventHandler.EVENT_ACCOUNT_CLASSIFIED_NPA,
+                    transition.loanAccountId(),
                     Map.of(
-                            "classification", transition.oldClassification().name(),
-                            "dpd", transition.oldDpd()
-                    ),
-                    Map.of(
-                            "classification", OverdueClassification.NPA.name(),
+                            "loanAccountId", transition.loanAccountId(),
+                            "oldClassification", transition.oldClassification().name(),
+                            "newClassification", OverdueClassification.NPA.name(),
                             "dpd", transition.newDpd(),
                             "classifiedDate", today.toString()
                     )

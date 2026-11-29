@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 
 import com.truedue.lms.audit.dto.AuditLogResponse;
 import com.truedue.lms.audit.service.AuditService;
+import com.truedue.lms.common.outbox.OutboxService;
 import com.truedue.lms.auth.entity.RoleName;
 import com.truedue.lms.auth.security.AuthPrincipal;
 import com.truedue.lms.common.dto.PagedResponse;
@@ -79,6 +80,9 @@ class LoanApplicationServiceTest {
     @Mock
     private AuditService auditService;
 
+    @Mock
+    private OutboxService outboxService;
+
     private LoanApplicationService service;
 
     @BeforeEach
@@ -91,6 +95,7 @@ class LoanApplicationServiceTest {
                 kycService,
                 creditScoreService,
                 auditService,
+                outboxService,
                 Clock.fixed(FIXED_NOW, ZoneOffset.UTC)
         );
     }
@@ -241,6 +246,7 @@ class LoanApplicationServiceTest {
 
         verify(loanStateMachine).validateTransition(LoanStatus.UNDER_REVIEW, LoanStatus.APPROVED, RoleName.APPROVER);
         verify(auditService).record("LOAN_APPLICATION", 55L, "APPROVE", "UNDER_REVIEW", "APPROVED");
+        verify(outboxService).enqueue(eq("LOAN_APPROVED"), eq(55L), any());
         assertThat(response.status()).isEqualTo("APPROVED");
         assertThat(response.approverId()).isEqualTo(301L);
     }

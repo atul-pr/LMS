@@ -9,6 +9,7 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.truedue.lms.audit.service.AuditService;
+import com.truedue.lms.common.outbox.OutboxService;
 import com.truedue.lms.auth.entity.RoleName;
 import com.truedue.lms.auth.security.AuthPrincipal;
 import com.truedue.lms.customer.service.CustomerQueryService;
@@ -261,6 +262,11 @@ class RepaymentConcurrencyTest {
         }
 
         @Bean
+        OutboxService outboxService() {
+            return mock(OutboxService.class);
+        }
+
+        @Bean
         RepaymentService repaymentService(
                 LoanAccountRepository loanAccountRepository,
                 EmiInstallmentRepository emiInstallmentRepository,
@@ -270,6 +276,7 @@ class RepaymentConcurrencyTest {
                 LedgerAccountRepository ledgerAccountRepository,
                 LedgerService ledgerService,
                 AuditService auditService,
+                OutboxService outboxService,
                 ObjectMapper objectMapper,
                 Clock clock
         ) {
@@ -282,6 +289,7 @@ class RepaymentConcurrencyTest {
                     ledgerAccountRepository,
                     ledgerService,
                     auditService,
+                    outboxService,
                     objectMapper,
                     clock
             );

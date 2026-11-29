@@ -9,6 +9,8 @@ import com.truedue.lms.common.exception.BadRequestException;
 import com.truedue.lms.common.exception.ConflictException;
 import com.truedue.lms.common.exception.NotFoundException;
 import com.truedue.lms.common.exception.UnprocessableEntityException;
+import com.truedue.lms.common.outbox.NotificationOutboxEventHandler;
+import com.truedue.lms.common.outbox.OutboxService;
 import com.truedue.lms.customer.service.CustomerQueryService;
 import com.truedue.lms.customer.service.CustomerQueryService.CustomerSummary;
 import com.truedue.lms.ledger.entity.LedgerAccount;
@@ -80,6 +82,7 @@ public class RepaymentService {
     private final LedgerAccountRepository ledgerAccountRepository;
     private final LedgerService ledgerService;
     private final AuditService auditService;
+    private final OutboxService outboxService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
 
@@ -189,6 +192,11 @@ public class RepaymentService {
                 savedAccount.getId(),
                 "REPAYMENT_POSTED",
                 oldSnapshot,
+                newSnapshot
+        );
+        outboxService.enqueue(
+                NotificationOutboxEventHandler.EVENT_REPAYMENT_RECEIVED,
+                savedAccount.getId(),
                 newSnapshot
         );
 

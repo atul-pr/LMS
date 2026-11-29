@@ -38,7 +38,7 @@
         }
       </mat-card-content>
 
-      @if (canEditOrSubmit() || canStartReview() || canDecide()) {
+      @if (canEditOrSubmit() || canStartReview() || canDecide() || canDisburse()) {
         <mat-card-actions align="end" class="detail-actions">
           @if (canEditOrSubmit()) {
             <a
@@ -90,6 +90,18 @@
               (click)="openDecisionDialog('REJECT')"
             >
               {{ actionInProgress() ? 'Processing...' : 'Reject' }}
+            </button>
+          }
+
+          @if (canDisburse()) {
+            <button
+              mat-flat-button
+              color="primary"
+              type="button"
+              [disabled]="actionInProgress()"
+              (click)="disburseApplication()"
+            >
+              {{ actionInProgress() ? 'Disbursing...' : 'Disburse' }}
             </button>
           }
         </mat-card-actions>

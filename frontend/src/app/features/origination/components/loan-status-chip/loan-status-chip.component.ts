@@ -26,6 +26,9 @@ import { LoanStatus } from '../../models/loan-application.model';
     .status-chip--rejected {
       --mat-chip-elevated-container-color: #ffebee;
     }
+    .status-chip--disbursed {
+      --mat-chip-elevated-container-color: #e0f2f1;
+    }
   `,
 })
 export class LoanStatusChipComponent {

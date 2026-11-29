@@ -5,9 +5,10 @@ import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, finalize, forkJoin } from 'rxjs';
 import { AuthService } from '../../../../core/auth/auth.service';
+import { LoanService } from '../../../loan/services/loan.service';
 import {
   DecisionDialogComponent,
   DecisionDialogData,
@@ -34,7 +35,9 @@ import { LoanApplicationService } from '../../services/loan-application.service'
 })
 export class ApplicationDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly applicationService = inject(LoanApplicationService);
+  private readonly loanService = inject(LoanService);
   private readonly authService = inject(AuthService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
@@ -56,6 +59,12 @@ export class ApplicationDetailPageComponent implements OnInit {
   protected readonly canDecide = computed(
     () =>
       this.application()?.status === 'UNDER_REVIEW' && this.authService.hasAnyRole(['APPROVER'])
+  );
+
+  protected readonly canDisburse = computed(
+    () =>
+      this.application()?.status === 'APPROVED' &&
+      this.authService.hasAnyRole(['LOAN_OFFICER', 'APPROVER', 'ADMIN'])
   );
 
   protected readonly backRoute = computed(() => {
@@ -129,6 +138,29 @@ export class ApplicationDetailPageComponent implements OnInit {
       const verb = mode === 'APPROVE' ? 'approved' : 'rejected';
       this.executeAction(action$, (updated) => `Application ${updated.applicationNumber} ${verb}.`);
     });
+  }
+
+  disburseApplication(): void {
+    const app = this.application();
+    if (!app || !this.canDisburse() || this.actionInProgress()) {
+      return;
+    }
+
+    this.actionInProgress.set(true);
+    this.loanService
+      .disburse(app.id)
+      .pipe(finalize(() => this.actionInProgress.set(false)))
+      .subscribe({
+        next: (account) => {
+          this.snackBar.open(`Loan account ${account.accountNumber} disbursed.`, 'Dismiss', {
+            duration: 4500,
+          });
+          void this.router.navigate(['/loan/accounts', account.id]);
+        },
+        error: () => {
+          this.loadDetails(app.id);
+        },
+      });
   }
 
   private executeAction(

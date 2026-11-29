@@ -1,0 +1,54 @@
+.loan-account-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.loan-nav {
+  display: flex;
+  align-items: center;
+}
+
+.loan-loading {
+  display: flex;
+  justify-content: center;
+  padding: 40px 0;
+}
+
+.summary-header {
+  margin-bottom: 12px;
+}
+
+.summary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.repayment-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.repayment-form button {
+  margin-top: 8px;
+  height: 44px;
+}
+
+.idempotency-hint,
+.repayment-receipt,
+.closed-notice {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+}
+
+.emi-table {
+  width: 100%;
+}

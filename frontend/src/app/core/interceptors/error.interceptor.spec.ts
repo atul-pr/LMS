@@ -52,5 +52,19 @@ describe('errorInterceptor', () => {
       'Dismiss',
       expect.any(Object)
     );
+
+    http.post(`${environment.apiUrl}/api/loan-accounts/77/repayments`, {}).subscribe({
+      error: () => {},
+    });
+    const req422 = httpMock.expectOne(`${environment.apiUrl}/api/loan-accounts/77/repayments`);
+    req422.flush(
+      { message: 'Idempotency-Key was already used with a different request payload' },
+      { status: 422, statusText: 'Unprocessable Entity' }
+    );
+    expect(snackBarSpy.open).toHaveBeenCalledWith(
+      'Idempotency-Key was already used with a different request payload',
+      'Dismiss',
+      expect.any(Object)
+    );
   });
 });

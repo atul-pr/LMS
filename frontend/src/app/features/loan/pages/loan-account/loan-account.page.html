@@ -1,0 +1,179 @@
+<section class="loan-account-page">
+  <div class="loan-nav">
+    <a mat-button [routerLink]="backRoute()">&larr; Home</a>
+  </div>
+
+  @if (loading()) {
+    <div class="loan-loading">
+      <mat-spinner diameter="32" />
+    </div>
+  } @else if (account(); as current) {
+    <mat-card appearance="outlined">
+      <mat-card-header class="summary-header">
+        <div>
+          <mat-card-title>{{ current.accountNumber }}</mat-card-title>
+          <mat-card-subtitle>
+            Application #{{ current.applicationId }} &bull; Status: {{ current.status }} &bull; DPD:
+            {{ current.dpd }}
+          </mat-card-subtitle>
+        </div>
+      </mat-card-header>
+
+      <mat-card-content class="summary-grid">
+        <div><strong>Principal Disbursed:</strong> {{ current.principalAmount | number: '1.2-2' }}</div>
+        <div><strong>Interest Rate:</strong> {{ current.interestRate }}% p.a.</div>
+        <div><strong>Tenure:</strong> {{ current.tenureMonths }} months</div>
+        <div>
+          <strong>Outstanding Principal:</strong>
+          {{ current.outstandingPrincipal | number: '1.2-2' }}
+        </div>
+        <div>
+          <strong>Outstanding Interest:</strong>
+          {{ current.outstandingInterest | number: '1.2-2' }}
+        </div>
+        <div><strong>Total Remaining:</strong> {{ totalRemaining() | number: '1.2-2' }}</div>
+        <div>
+          <strong>Next Due Date:</strong>
+          {{ current.nextDueDate ? (current.nextDueDate | date: 'mediumDate') : 'Settled' }}
+        </div>
+        <div><strong>Disbursed At:</strong> {{ current.disbursedAt | date: 'medium' }}</div>
+        @if (current.closedAt) {
+          <div><strong>Closed At:</strong> {{ current.closedAt | date: 'medium' }}</div>
+        }
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>Make a Repayment</mat-card-title>
+        <mat-card-subtitle>
+          Oldest unpaid installment is settled first (interest before principal).
+        </mat-card-subtitle>
+      </mat-card-header>
+
+      <mat-card-content>
+        @if (canRepay()) {
+          <form class="repayment-form" [formGroup]="repaymentForm" (ngSubmit)="submitRepayment()">
+            <mat-form-field appearance="outline">
+              <mat-label>Amount</mat-label>
+              <input
+                matInput
+                type="number"
+                step="0.01"
+                min="0.01"
+                formControlName="amount"
+                placeholder="0.00"
+              />
+              @if (repaymentForm.controls.amount.hasError('required')) {
+                <mat-error>Amount is required.</mat-error>
+              } @else if (repaymentForm.controls.amount.hasError('min')) {
+                <mat-error>Amount must be greater than zero.</mat-error>
+              }
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Payment Method</mat-label>
+              <mat-select formControlName="paymentMethod">
+                @for (method of paymentMethods; track method) {
+                  <mat-option [value]="method">{{ method }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+
+            <button
+              mat-flat-button
+              color="primary"
+              type="submit"
+              [disabled]="submittingRepayment() || repaymentForm.invalid"
+            >
+              @if (submittingRepayment()) {
+                Processing...
+              } @else if (retryMode()) {
+                Retry Repayment
+              } @else {
+                Submit Repayment
+              }
+            </button>
+          </form>
+
+          @if (activeIdempotencyKey(); as key) {
+            <p class="idempotency-hint">Idempotency-Key: {{ key }}</p>
+          }
+
+          @if (lastRepayment(); as latest) {
+            <p class="repayment-receipt">
+              Last posted: {{ latest.paymentReference }} — Total
+              {{ latest.amount | number: '1.2-2' }} (Principal:
+              {{ latest.principalComponent | number: '1.2-2' }}, Interest:
+              {{ latest.interestComponent | number: '1.2-2' }})
+            </p>
+          }
+        } @else {
+          <p class="closed-notice">
+            This loan account is {{ current.status }}. No further repayments can be posted.
+          </p>
+        }
+      </mat-card-content>
+    </mat-card>
+
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>EMI Schedule</mat-card-title>
+        <mat-card-subtitle>{{ schedule().length }} installments</mat-card-subtitle>
+      </mat-card-header>
+
+      <mat-card-content class="table-wrapper">
+        <table mat-table [dataSource]="schedule()" class="emi-table">
+          <ng-container matColumnDef="installmentNumber">
+            <th mat-header-cell *matHeaderCellDef>#</th>
+            <td mat-cell *matCellDef="let row">{{ row.installmentNumber }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="dueDate">
+            <th mat-header-cell *matHeaderCellDef>Due Date</th>
+            <td mat-cell *matCellDef="let row">{{ row.dueDate | date: 'mediumDate' }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="principalDue">
+            <th mat-header-cell *matHeaderCellDef>Principal Due</th>
+            <td mat-cell *matCellDef="let row">{{ row.principalDue | number: '1.2-2' }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="interestDue">
+            <th mat-header-cell *matHeaderCellDef>Interest Due</th>
+            <td mat-cell *matCellDef="let row">{{ row.interestDue | number: '1.2-2' }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="totalDue">
+            <th mat-header-cell *matHeaderCellDef>EMI</th>
+            <td mat-cell *matCellDef="let row">{{ row.totalDue | number: '1.2-2' }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="principalPaid">
+            <th mat-header-cell *matHeaderCellDef>Principal Paid</th>
+            <td mat-cell *matCellDef="let row">{{ row.principalPaid | number: '1.2-2' }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="interestPaid">
+            <th mat-header-cell *matHeaderCellDef>Interest Paid</th>
+            <td mat-cell *matCellDef="let row">{{ row.interestPaid | number: '1.2-2' }}</td>
+          </ng-container>
+
+          <ng-container matColumnDef="status">
+            <th mat-header-cell *matHeaderCellDef>Status</th>
+            <td mat-cell *matCellDef="let row">
+              <app-installment-status-chip [status]="row.status" />
+            </td>
+          </ng-container>
+
+          <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+          <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+        </table>
+      </mat-card-content>
+    </mat-card>
+  } @else {
+    <mat-card appearance="outlined">
+      <mat-card-content>Loan account not found or inaccessible.</mat-card-content>
+    </mat-card>
+  }
+</section>

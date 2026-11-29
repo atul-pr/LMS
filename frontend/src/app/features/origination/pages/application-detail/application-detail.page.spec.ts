@@ -1,10 +1,11 @@
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
-import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
+import { ActivatedRoute, Router, convertToParamMap, provideRouter } from '@angular/router';
 import { Subject, of } from 'rxjs';
 import { RoleName } from '../../../../core/auth/auth.models';
 import { AuthService } from '../../../../core/auth/auth.service';
+import { LoanService } from '../../../loan/services/loan.service';
 import { AuditLogEntry } from '../../models/audit-log.model';
 import { LoanApplication, LoanStatus } from '../../models/loan-application.model';
 import { LoanApplicationService } from '../../services/loan-application.service';
@@ -54,7 +55,8 @@ describe('ApplicationDetailPageComponent', () => {
   async function setup(
     roles: RoleName[],
     status: LoanStatus,
-    submitSpy = vi.fn(() => of(buildApp('SUBMITTED')))
+    submitSpy = vi.fn(() => of(buildApp('SUBMITTED'))),
+    disburseSpy = vi.fn(() => of({ id: 77, accountNumber: 'LN-0077' }))
   ) {
     await TestBed.configureTestingModule({
       imports: [ApplicationDetailPageComponent],
@@ -82,6 +84,12 @@ describe('ApplicationDetailPageComponent', () => {
             startReview: () => of(buildApp('UNDER_REVIEW')),
             approve: () => of(buildApp('APPROVED')),
             reject: () => of(buildApp('REJECTED')),
+          },
+        },
+        {
+          provide: LoanService,
+          useValue: {
+            disburse: disburseSpy,
           },
         },
       ],
@@ -129,5 +137,21 @@ describe('ApplicationDetailPageComponent', () => {
     pending$.complete();
     fixture.detectChanges();
     expect(fixture.componentInstance['actionInProgress']()).toBe(false);
+  });
+
+  it('shows Disburse button on APPROVED applications for officer and approver and navigates on success', async () => {
+    const disburseSpy = vi.fn(() => of({ id: 77, accountNumber: 'LN-0077' }));
+    const approverFixture = await setup(['APPROVER'], 'APPROVED', undefined, disburseSpy);
+    const router = TestBed.inject(Router);
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+
+    const text = (approverFixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Disburse');
+
+    approverFixture.componentInstance.disburseApplication();
+    approverFixture.detectChanges();
+
+    expect(disburseSpy).toHaveBeenCalledWith(55);
+    expect(navigateSpy).toHaveBeenCalledWith(['/loan/accounts', 77]);
   });
 });

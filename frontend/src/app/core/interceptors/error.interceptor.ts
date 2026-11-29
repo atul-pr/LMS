@@ -32,6 +32,9 @@ function extractErrorMessage(error: HttpErrorResponse): string {
   if (error.status === 409) {
     return 'Conflict: this record was modified or cannot change state right now.';
   }
+  if (error.status === 422) {
+    return 'Unprocessable request: idempotency key conflict or invalid payload.';
+  }
 
   return `Request failed (${error.status})`;
 }

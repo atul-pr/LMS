@@ -1,0 +1,122 @@
+<section class="applications-page">
+  <div class="applications-header">
+    <div>
+      <h2>My Loan Applications</h2>
+      <p class="applications-subtitle">Track drafts, submitted applications, and review outcomes</p>
+    </div>
+
+    <div class="applications-controls">
+      <mat-form-field appearance="outline" class="status-filter">
+        <mat-label>Status</mat-label>
+        <mat-select [value]="statusFilter()" (valueChange)="onStatusChange($event)">
+          <mat-option [value]="null">All</mat-option>
+          @for (status of statuses; track status) {
+            <mat-option [value]="status">{{ status }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+
+      <a mat-flat-button color="primary" routerLink="/origination/apply">New Application</a>
+    </div>
+  </div>
+
+  <mat-card appearance="outlined">
+    @if (loading()) {
+      <div class="table-loading">
+        <mat-spinner diameter="28" />
+      </div>
+    }
+
+    <div class="table-wrapper">
+      <table mat-table [dataSource]="applications()">
+        <ng-container matColumnDef="applicationNumber">
+          <th mat-header-cell *matHeaderCellDef>Application #</th>
+          <td mat-cell *matCellDef="let app">{{ app.applicationNumber }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="productName">
+          <th mat-header-cell *matHeaderCellDef>Product</th>
+          <td mat-cell *matCellDef="let app">{{ app.productName }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="requestedAmount">
+          <th mat-header-cell *matHeaderCellDef>Amount</th>
+          <td mat-cell *matCellDef="let app">{{ app.requestedAmount | number: '1.2-2' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="tenureMonths">
+          <th mat-header-cell *matHeaderCellDef>Tenure</th>
+          <td mat-cell *matCellDef="let app">{{ app.tenureMonths }} mo</td>
+        </ng-container>
+
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef>Status</th>
+          <td mat-cell *matCellDef="let app">
+            <mat-chip-set>
+              <mat-chip [class]="statusChipClass(app.status)">{{ app.status }}</mat-chip>
+            </mat-chip-set>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="createdAt">
+          <th mat-header-cell *matHeaderCellDef>Created</th>
+          <td mat-cell *matCellDef="let app">{{ app.createdAt | date: 'mediumDate' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef>Actions</th>
+          <td mat-cell *matCellDef="let app" class="row-actions">
+            @if (app.status === 'DRAFT') {
+              <a mat-button [routerLink]="['/origination/apply']" [queryParams]="{ id: app.id }">Edit</a>
+              <button mat-button color="primary" type="button" (click)="submitDraft(app)">Submit</button>
+            }
+            <button mat-button type="button" (click)="viewHistory(app)">History</button>
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+
+        <tr class="mat-row" *matNoDataRow>
+          <td class="mat-cell empty-cell" [attr.colspan]="displayedColumns.length">
+            No loan applications found.
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <mat-paginator
+      [length]="totalElements()"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      [pageSizeOptions]="[5, 10, 20]"
+      (page)="onPageChange($event)"
+    />
+  </mat-card>
+
+  @if (selectedApplication(); as selected) {
+    <mat-card appearance="outlined" class="history-card">
+      <mat-card-header>
+        <mat-card-title>Audit Timeline — {{ selected.applicationNumber }}</mat-card-title>
+        <button mat-button type="button" (click)="closeHistory()">Close</button>
+      </mat-card-header>
+      <mat-card-content>
+        @if (loadingHistory()) {
+          <mat-spinner diameter="24" />
+        } @else if (historyEntries().length === 0) {
+          <p>No status changes recorded yet.</p>
+        } @else {
+          <ul class="history-list">
+            @for (entry of historyEntries(); track entry.id) {
+              <li>
+                <strong>{{ entry.action }}</strong>
+                <span>({{ entry.oldValue }} &rarr; {{ entry.newValue }})</span>
+                <small>{{ entry.createdAt | date: 'medium' }}</small>
+              </li>
+            }
+          </ul>
+        }
+      </mat-card-content>
+    </mat-card>
+  }
+</section>

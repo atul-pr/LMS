@@ -17,6 +17,8 @@ interface NavItem {
 
 const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Customer Home', route: '/home/customer', icon: 'person', roles: ['CUSTOMER'] },
+  { label: 'Apply for Loan', route: '/origination/apply', icon: 'post_add', roles: ['CUSTOMER'] },
+  { label: 'My Applications', route: '/origination/applications', icon: 'list_alt', roles: ['CUSTOMER'] },
   { label: 'Loan Officer Home', route: '/home/officer', icon: 'assignment', roles: ['LOAN_OFFICER'] },
   { label: 'Approver Home', route: '/home/approver', icon: 'verified', roles: ['APPROVER'] },
   { label: 'Admin Home', route: '/home/admin', icon: 'admin_panel_settings', roles: ['ADMIN'] },

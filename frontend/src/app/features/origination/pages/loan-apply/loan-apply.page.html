@@ -1,0 +1,85 @@
+<section class="apply-page">
+  <mat-card appearance="outlined" class="apply-card">
+    <mat-card-header>
+      <mat-card-title>{{ draftId() ? 'Edit Loan Application Draft' : 'Apply for a Loan' }}</mat-card-title>
+      <mat-card-subtitle>Select an active product and configure your loan terms</mat-card-subtitle>
+    </mat-card-header>
+
+    <mat-card-content>
+      @if (loadingInitial()) {
+        <div class="apply-loading">
+          <mat-spinner diameter="32" />
+        </div>
+      } @else {
+        <form [formGroup]="form" class="apply-form">
+          <mat-form-field appearance="outline">
+            <mat-label>Loan Product</mat-label>
+            <mat-select formControlName="productId">
+              @for (product of products(); track product.id) {
+                <mat-option [value]="product.id">
+                  {{ product.name }} ({{ product.code }} — {{ product.interestRate }}% p.a.)
+                </mat-option>
+              }
+            </mat-select>
+            @if (form.controls.productId.hasError('required') && form.controls.productId.touched) {
+              <mat-error>Please select a loan product</mat-error>
+            }
+          </mat-form-field>
+
+          @if (selectedProduct(); as product) {
+            <div class="product-limits">
+              <span>Amount: {{ product.minAmount | number: '1.2-2' }} – {{ product.maxAmount | number: '1.2-2' }}</span>
+              <span>Tenure: {{ product.minTenureMonths }} – {{ product.maxTenureMonths }} months</span>
+              <span>Rate: {{ product.interestRate }}%</span>
+            </div>
+          }
+
+          <mat-form-field appearance="outline">
+            <mat-label>Requested Amount</mat-label>
+            <input matInput type="number" step="0.01" formControlName="requestedAmount" />
+            @if (form.controls.requestedAmount.hasError('required') && form.controls.requestedAmount.touched) {
+              <mat-error>Requested amount is required</mat-error>
+            } @else if (form.controls.requestedAmount.hasError('min') && selectedProduct(); as product) {
+              <mat-error>Minimum amount is {{ product.minAmount | number: '1.2-2' }}</mat-error>
+            } @else if (form.controls.requestedAmount.hasError('max') && selectedProduct(); as product) {
+              <mat-error>Maximum amount is {{ product.maxAmount | number: '1.2-2' }}</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Tenure (months)</mat-label>
+            <input matInput type="number" formControlName="tenureMonths" />
+            @if (form.controls.tenureMonths.hasError('required') && form.controls.tenureMonths.touched) {
+              <mat-error>Tenure is required</mat-error>
+            } @else if (form.controls.tenureMonths.hasError('min') && selectedProduct(); as product) {
+              <mat-error>Minimum tenure is {{ product.minTenureMonths }} months</mat-error>
+            } @else if (form.controls.tenureMonths.hasError('max') && selectedProduct(); as product) {
+              <mat-error>Maximum tenure is {{ product.maxTenureMonths }} months</mat-error>
+            } @else if (form.controls.tenureMonths.hasError('pattern')) {
+              <mat-error>Tenure must be a whole number of months</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Loan Purpose</mat-label>
+            <textarea matInput rows="3" formControlName="purpose"></textarea>
+            @if (form.controls.purpose.hasError('required') && form.controls.purpose.touched) {
+              <mat-error>Purpose is required</mat-error>
+            } @else if (form.controls.purpose.hasError('maxlength')) {
+              <mat-error>Purpose must not exceed 255 characters</mat-error>
+            }
+          </mat-form-field>
+
+          <div class="apply-actions">
+            <button mat-stroked-button type="button" [disabled]="saving()" (click)="saveDraft()">
+              Save Draft
+            </button>
+            <button mat-flat-button color="primary" type="button" [disabled]="saving()" (click)="submitApplication()">
+              Submit Application
+            </button>
+          </div>
+        </form>
+      }
+    </mat-card-content>
+  </mat-card>
+</section>

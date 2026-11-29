@@ -1,0 +1,33 @@
+.apply-page {
+  max-width: 680px;
+}
+
+.apply-loading {
+  display: flex;
+  justify-content: center;
+  padding: 24px 0;
+}
+
+.apply-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.product-limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  background-color: #f3f6fa;
+  font-size: 0.85rem;
+}
+
+.apply-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 8px;
+}

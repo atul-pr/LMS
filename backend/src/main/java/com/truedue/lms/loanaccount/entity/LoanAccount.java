@@ -110,4 +110,25 @@ public class LoanAccount {
         this.createdAt = disbursedAt;
         this.updatedAt = disbursedAt;
     }
+
+    public BigDecimal totalOutstanding() {
+        return outstandingPrincipal.add(outstandingInterest);
+    }
+
+    public void applyPayment(
+            BigDecimal principalPaid,
+            BigDecimal interestPaid,
+            LocalDate nextDueDate,
+            Instant now
+    ) {
+        this.outstandingPrincipal = this.outstandingPrincipal.subtract(principalPaid);
+        this.outstandingInterest = this.outstandingInterest.subtract(interestPaid);
+        this.nextDueDate = nextDueDate;
+        this.updatedAt = now;
+        if (this.outstandingPrincipal.compareTo(BigDecimal.ZERO) == 0
+                && this.outstandingInterest.compareTo(BigDecimal.ZERO) == 0) {
+            this.status = LoanAccountStatus.CLOSED;
+            this.closedAt = now;
+        }
+    }
 }

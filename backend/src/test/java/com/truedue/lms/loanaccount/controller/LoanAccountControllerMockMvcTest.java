@@ -20,11 +20,21 @@ import com.truedue.lms.auth.security.JwtAuthenticationFilter;
 import com.truedue.lms.auth.security.SecurityConfig;
 import com.truedue.lms.auth.service.JwtService;
 import com.truedue.lms.common.config.TimeConfig;
+import com.truedue.lms.common.exception.BadRequestException;
+import com.truedue.lms.common.exception.ConflictException;
 import com.truedue.lms.common.exception.GlobalExceptionHandler;
+import com.truedue.lms.common.exception.UnprocessableEntityException;
+import com.truedue.lms.loanaccount.dto.CreateRepaymentRequest;
 import com.truedue.lms.loanaccount.dto.EmiScheduleItemResponse;
 import com.truedue.lms.loanaccount.dto.LoanAccountResponse;
+import com.truedue.lms.loanaccount.dto.RepaymentResponse;
+import com.truedue.lms.loanaccount.entity.LoanAccountStatus;
+import com.truedue.lms.loanaccount.entity.PaymentMethod;
+import com.truedue.lms.loanaccount.entity.RepaymentStatus;
 import com.truedue.lms.loanaccount.service.DisbursementService;
 import com.truedue.lms.loanaccount.service.LoanAccountService;
+import com.truedue.lms.loanaccount.service.RepaymentService;
+import com.truedue.lms.loanaccount.service.RepaymentService.RepaymentResult;
 import com.truedue.lms.origination.statemachine.InvalidTransitionException;
 import com.truedue.lms.origination.statemachine.LoanStatus;
 import java.math.BigDecimal;
@@ -38,13 +48,14 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
 
-@WebMvcTest(controllers = {DisbursementController.class, LoanAccountController.class})
+@WebMvcTest(controllers = {DisbursementController.class, LoanAccountController.class, RepaymentController.class})
 @Import({
         SecurityConfig.class,
         JwtAuthenticationFilter.class,
@@ -75,6 +86,9 @@ class LoanAccountControllerMockMvcTest {
 
     @MockitoBean
     private LoanAccountService loanAccountService;
+
+    @MockitoBean
+    private RepaymentService repaymentService;
 
     @Test
     void approverOrAdminCanDisburseApprovedApplication() throws Exception {
@@ -150,6 +164,86 @@ class LoanAccountControllerMockMvcTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherToken))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
+    }
+
+    @Test
+    void postRepaymentHandlesSuccessMissingHeaderConflictAndRejections() throws Exception {
+        String customerToken = issueToken(101L, "customer@truedue.test", RoleName.CUSTOMER);
+        Instant now = Instant.parse("2026-11-29T12:00:00Z");
+
+        RepaymentResponse response = new RepaymentResponse(
+                901L,
+                77L,
+                new BigDecimal("500.00"),
+                new BigDecimal("400.00"),
+                new BigDecimal("100.00"),
+                "PAY-TEST0001",
+                PaymentMethod.UPI,
+                RepaymentStatus.COMPLETED,
+                new BigDecimal("99600.00"),
+                new BigDecimal("1402.48"),
+                LoanAccountStatus.ACTIVE,
+                now
+        );
+        when(repaymentService.recordRepayment(
+                eq(77L), eq("key-1"), any(CreateRepaymentRequest.class), any(AuthPrincipal.class)))
+                .thenReturn(new RepaymentResult(201, response));
+
+        mockMvc.perform(post("/api/loan-accounts/77/repayments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken)
+                        .header("Idempotency-Key", "key-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":500.00,\"paymentMethod\":\"UPI\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(901))
+                .andExpect(jsonPath("$.principalComponent").value(400.00))
+                .andExpect(jsonPath("$.interestComponent").value(100.00));
+
+        mockMvc.perform(post("/api/loan-accounts/77/repayments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":500.00}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MISSING_HEADER"));
+
+        when(repaymentService.recordRepayment(
+                eq(77L), eq("key-1"), any(CreateRepaymentRequest.class), any(AuthPrincipal.class)))
+                .thenThrow(new UnprocessableEntityException(
+                        "IDEMPOTENCY_KEY_CONFLICT",
+                        "Idempotency-Key was already used with a different request payload"));
+
+        mockMvc.perform(post("/api/loan-accounts/77/repayments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken)
+                        .header("Idempotency-Key", "key-1")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":600.00}"))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.status").value(422))
+                .andExpect(jsonPath("$.code").value("IDEMPOTENCY_KEY_CONFLICT"));
+
+        when(repaymentService.recordRepayment(
+                eq(77L), eq("key-overpay"), any(CreateRepaymentRequest.class), any(AuthPrincipal.class)))
+                .thenThrow(new BadRequestException("OVERPAYMENT_NOT_ALLOWED", "Exceeds outstanding balance"));
+
+        mockMvc.perform(post("/api/loan-accounts/77/repayments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken)
+                        .header("Idempotency-Key", "key-overpay")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":999999.00}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("OVERPAYMENT_NOT_ALLOWED"));
+
+        when(repaymentService.recordRepayment(
+                eq(77L), eq("key-closed"), any(CreateRepaymentRequest.class), any(AuthPrincipal.class)))
+                .thenThrow(new ConflictException("LOAN_ACCOUNT_CLOSED", "Account is CLOSED"));
+
+        mockMvc.perform(post("/api/loan-accounts/77/repayments")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken)
+                        .header("Idempotency-Key", "key-closed")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":100.00}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("LOAN_ACCOUNT_CLOSED"));
     }
 
     private LoanAccountResponse sampleAccount() {

@@ -86,4 +86,37 @@ public class EmiInstallment {
         this.createdAt = now;
         this.updatedAt = now;
     }
+
+    public BigDecimal remainingInterest() {
+        return interestDue.subtract(interestPaid);
+    }
+
+    public BigDecimal remainingPrincipal() {
+        return principalDue.subtract(principalPaid);
+    }
+
+    public BigDecimal remainingTotal() {
+        return remainingInterest().add(remainingPrincipal());
+    }
+
+    public Allocation applyPayment(BigDecimal availableAmount, Instant now) {
+        BigDecimal interestApplied = availableAmount.min(remainingInterest());
+        BigDecimal afterInterest = availableAmount.subtract(interestApplied);
+        BigDecimal principalApplied = afterInterest.min(remainingPrincipal());
+
+        this.interestPaid = this.interestPaid.add(interestApplied);
+        this.principalPaid = this.principalPaid.add(principalApplied);
+        this.updatedAt = now;
+
+        if (remainingTotal().compareTo(BigDecimal.ZERO) == 0) {
+            this.status = EmiInstallmentStatus.PAID;
+            this.paidAt = now;
+        } else if (interestApplied.add(principalApplied).compareTo(BigDecimal.ZERO) > 0) {
+            this.status = EmiInstallmentStatus.PARTIAL;
+        }
+        return new Allocation(interestApplied, principalApplied);
+    }
+
+    public record Allocation(BigDecimal interestApplied, BigDecimal principalApplied) {
+    }
 }

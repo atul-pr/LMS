@@ -1,20 +1,14 @@
 package com.truedue.lms.integration.mock;
 
 import com.truedue.lms.integration.KycService;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.stereotype.Service;
 
 /**
  * Default deterministic KYC adapter used when no live KYC provider bean is configured.
  */
-@Service
-@ConditionalOnMissingBean(KycService.class)
 public class MockKycService implements KycService {
 
     private final long delayMillis;
 
-    @Autowired
     public MockKycService() {
         this(StubSupport.DEFAULT_ARTIFICIAL_DELAY_MS);
     }

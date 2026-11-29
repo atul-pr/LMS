@@ -1,17 +1,11 @@
 package com.truedue.lms.integration.mock;
 
 import com.truedue.lms.integration.CreditScoreService;
-import java.math.BigDecimal;
 import java.math.RoundingMode;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.stereotype.Service;
 
 /**
  * Default deterministic credit scoring adapter used when no live bureau bean is configured.
  */
-@Service
-@ConditionalOnMissingBean(CreditScoreService.class)
 public class MockCreditScoreService implements CreditScoreService {
 
     private static final int MIN_SCORE = 300;
@@ -19,7 +13,6 @@ public class MockCreditScoreService implements CreditScoreService {
 
     private final long delayMillis;
 
-    @Autowired
     public MockCreditScoreService() {
         this(StubSupport.DEFAULT_ARTIFICIAL_DELAY_MS);
     }

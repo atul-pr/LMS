@@ -18,7 +18,9 @@ function isPublicAuthRequest(url: string): boolean {
 }
 
 function isBackendRequest(url: string): boolean {
-  return url.startsWith(environment.apiUrl) || url.startsWith('/api');
+  return (
+    (environment.apiUrl.length > 0 && url.startsWith(environment.apiUrl)) || url.startsWith('/api')
+  );
 }
 
 function withBearerToken(req: HttpRequest<unknown>, token: string | null): HttpRequest<unknown> {

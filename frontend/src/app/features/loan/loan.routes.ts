@@ -3,6 +3,15 @@ import { roleGuard } from '../../core/guards/role.guard';
 
 export const LOAN_ROUTES: Routes = [
   {
+    path: 'accounts',
+    canActivate: [roleGuard],
+    data: { roles: ['CUSTOMER', 'LOAN_OFFICER', 'APPROVER', 'ADMIN'] },
+    loadComponent: () =>
+      import('./pages/loan-accounts-list/loan-accounts-list.page').then(
+        (m) => m.LoanAccountsListPageComponent
+      ),
+  },
+  {
     path: 'accounts/:id',
     canActivate: [roleGuard],
     data: { roles: ['CUSTOMER', 'LOAN_OFFICER', 'APPROVER', 'ADMIN'] },
@@ -17,5 +26,10 @@ export const LOAN_ROUTES: Routes = [
       import('./pages/approver-home/approver-home.page').then(
         (m) => m.ApproverHomePageComponent
       ),
+  },
+  {
+    path: '',
+    pathMatch: 'full',
+    redirectTo: 'accounts',
   },
 ];

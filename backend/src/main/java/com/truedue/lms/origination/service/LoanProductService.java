@@ -1,13 +1,17 @@
 package com.truedue.lms.origination.service;
 
 import com.truedue.lms.common.cache.CacheConfig;
+import com.truedue.lms.common.exception.BadRequestException;
+import com.truedue.lms.common.exception.ConflictException;
 import com.truedue.lms.common.exception.NotFoundException;
+import com.truedue.lms.origination.dto.CreateLoanProductRequest;
 import com.truedue.lms.origination.dto.LoanProductResponse;
 import com.truedue.lms.origination.dto.ProductRateConfigResponse;
 import com.truedue.lms.origination.dto.UpdateProductRateRequest;
 import com.truedue.lms.origination.entity.LoanProduct;
 import com.truedue.lms.origination.entity.LoanProductStatus;
 import com.truedue.lms.origination.repository.LoanProductRepository;
+import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -32,6 +36,53 @@ public class LoanProductService {
                 .stream()
                 .map(this::toResponse)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<LoanProductResponse> listAllProducts() {
+        return loanProductRepository.findAllByOrderByNameAsc()
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Transactional
+    @CacheEvict(cacheNames = CacheConfig.LOAN_PRODUCTS_ACTIVE_CACHE, allEntries = true)
+    public LoanProductResponse createProduct(CreateLoanProductRequest request) {
+        if (request.maxAmount().compareTo(request.minAmount()) < 0) {
+            throw new BadRequestException(
+                    "INVALID_PRODUCT_RANGE",
+                    "Maximum amount must be greater than or equal to minimum amount"
+            );
+        }
+        if (request.maxTenureMonths() < request.minTenureMonths()) {
+            throw new BadRequestException(
+                    "INVALID_PRODUCT_RANGE",
+                    "Maximum tenure must be greater than or equal to minimum tenure"
+            );
+        }
+
+        String normalizedCode = request.code().trim().toUpperCase();
+        if (loanProductRepository.existsByCodeIgnoreCase(normalizedCode)) {
+            throw new ConflictException(
+                    "PRODUCT_CODE_EXISTS",
+                    "Loan product code already exists: " + normalizedCode
+            );
+        }
+
+        LoanProduct product = new LoanProduct(
+                normalizedCode,
+                request.name().trim(),
+                request.minAmount().setScale(2, RoundingMode.HALF_UP),
+                request.maxAmount().setScale(2, RoundingMode.HALF_UP),
+                request.interestRate().setScale(4, RoundingMode.HALF_UP),
+                request.processingFeeRate().setScale(4, RoundingMode.HALF_UP),
+                request.minTenureMonths(),
+                request.maxTenureMonths(),
+                LoanProductStatus.ACTIVE,
+                Instant.now(clock)
+        );
+        return toResponse(loanProductRepository.save(product));
     }
 
     @Transactional(readOnly = true)

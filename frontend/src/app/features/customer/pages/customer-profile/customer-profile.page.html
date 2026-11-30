@@ -1,0 +1,91 @@
+<section class="customer-profile-page">
+  <div class="profile-header">
+    <div>
+      <h2>Customer Profile &amp; KYC</h2>
+      <p class="profile-subtitle">Complete your borrower profile before submitting loan applications</p>
+    </div>
+    @if (profile()) {
+      <a mat-flat-button color="primary" routerLink="/origination/apply">Apply for Loan</a>
+    }
+  </div>
+
+  @if (loading()) {
+    <div class="profile-loading">
+      <mat-spinner diameter="32" />
+    </div>
+  } @else if (loadError(); as error) {
+    <mat-card appearance="outlined">
+      <mat-card-content>
+        <p>{{ error }}</p>
+        <button mat-flat-button color="primary" type="button" (click)="loadProfile()">Retry</button>
+      </mat-card-content>
+    </mat-card>
+  } @else if (profile(); as current) {
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>{{ current.fullName }}</mat-card-title>
+        <mat-card-subtitle>KYC Status: {{ current.kycStatus }}</mat-card-subtitle>
+      </mat-card-header>
+
+      <mat-card-content class="profile-grid">
+        <div><strong>Customer ID:</strong> {{ current.id }}</div>
+        <div><strong>Email:</strong> {{ current.email }}</div>
+        <div><strong>Phone:</strong> {{ current.phone }}</div>
+        <div><strong>Masked National ID:</strong> {{ current.nationalIdMasked }}</div>
+        <div><strong>Date of Birth:</strong> {{ current.dateOfBirth | date: 'mediumDate' }}</div>
+        <div><strong>Monthly Income:</strong> {{ current.monthlyIncome | number: '1.2-2' }}</div>
+        <div><strong>Credit Score:</strong> {{ current.creditScore ?? 'Evaluated on review' }}</div>
+        <div><strong>Last Updated:</strong> {{ current.updatedAt | date: 'medium' }}</div>
+      </mat-card-content>
+    </mat-card>
+  } @else {
+    <mat-card appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>Complete KYC Profile</mat-card-title>
+        <mat-card-subtitle>Required once before creating your first loan application</mat-card-subtitle>
+      </mat-card-header>
+
+      <mat-card-content>
+        <form [formGroup]="form" (ngSubmit)="submit()" class="profile-form">
+          <div class="form-grid">
+            <mat-form-field appearance="outline">
+              <mat-label>Full Name</mat-label>
+              <input matInput formControlName="fullName" />
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Email</mat-label>
+              <input matInput type="email" formControlName="email" />
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Phone</mat-label>
+              <input matInput formControlName="phone" placeholder="+91-9876543210" />
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Masked National ID</mat-label>
+              <input matInput formControlName="nationalIdMasked" placeholder="XXXX-XXXX-4321" />
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Date of Birth</mat-label>
+              <input matInput type="date" formControlName="dateOfBirth" />
+            </mat-form-field>
+
+            <mat-form-field appearance="outline">
+              <mat-label>Monthly Income</mat-label>
+              <input matInput type="number" step="0.01" min="0" formControlName="monthlyIncome" />
+            </mat-form-field>
+          </div>
+
+          <div class="form-actions">
+            <button mat-flat-button color="primary" type="submit" [disabled]="saving() || form.invalid">
+              {{ saving() ? 'Saving...' : 'Save KYC Profile' }}
+            </button>
+          </div>
+        </form>
+      </mat-card-content>
+    </mat-card>
+  }
+</section>

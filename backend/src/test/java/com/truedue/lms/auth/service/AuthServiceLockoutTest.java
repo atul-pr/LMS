@@ -9,12 +9,15 @@ import com.truedue.lms.auth.config.JwtProperties;
 import com.truedue.lms.auth.config.LockoutProperties;
 import com.truedue.lms.auth.dto.AuthResponse;
 import com.truedue.lms.auth.dto.LoginRequest;
+import com.truedue.lms.auth.dto.RegisterRequest;
 import com.truedue.lms.auth.entity.Role;
 import com.truedue.lms.auth.entity.RoleName;
 import com.truedue.lms.auth.entity.User;
 import com.truedue.lms.auth.entity.UserStatus;
 import com.truedue.lms.auth.exception.AccountLockedException;
+import com.truedue.lms.auth.repository.RoleRepository;
 import com.truedue.lms.auth.repository.UserRepository;
+import com.truedue.lms.common.exception.ConflictException;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -37,6 +40,9 @@ class AuthServiceLockoutTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private RoleRepository roleRepository;
 
     @Mock
     private RefreshTokenService refreshTokenService;
@@ -77,6 +83,7 @@ class AuthServiceLockoutTest {
 
         authService = new AuthService(
                 userRepository,
+                roleRepository,
                 passwordEncoder,
                 jwtService,
                 refreshTokenService,
@@ -132,5 +139,37 @@ class AuthServiceLockoutTest {
         assertThat(user.getStatus()).isEqualTo(UserStatus.ACTIVE);
         assertThat(user.getFailedLoginAttempts()).isZero();
         assertThat(user.getLockedUntil()).isNull();
+    }
+
+    @Test
+    void registersNewCustomerAndRejectsDuplicateEmail() {
+        Role customerRole = new Role(RoleName.CUSTOMER, "Customer", currentInstant.get());
+        when(userRepository.existsByEmailIgnoreCase("new.user@truedue.test")).thenReturn(false);
+        when(roleRepository.findByName(RoleName.CUSTOMER)).thenReturn(Optional.of(customerRole));
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User saved = inv.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 88L);
+            return saved;
+        });
+        when(refreshTokenService.issueToken(any(User.class))).thenReturn(
+                new RefreshTokenService.IssuedRefreshToken("reg-refresh", Instant.parse("2026-12-06T12:00:00Z"))
+        );
+
+        AuthResponse response = authService.register(new RegisterRequest(
+                "  New Customer  ",
+                "  New.User@TrueDue.test ",
+                "SecurePass!2026"
+        ));
+
+        assertThat(response.accessToken()).isNotBlank();
+        assertThat(response.user().email()).isEqualTo("new.user@truedue.test");
+        assertThat(response.user().roles()).containsExactly("CUSTOMER");
+
+        when(userRepository.existsByEmailIgnoreCase("new.user@truedue.test")).thenReturn(true);
+        assertThatThrownBy(() -> authService.register(new RegisterRequest(
+                "Dup",
+                "new.user@truedue.test",
+                "SecurePass!2026"
+        ))).isInstanceOf(ConflictException.class);
     }
 }

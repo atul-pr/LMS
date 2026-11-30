@@ -1,11 +1,13 @@
-import { HttpClient, HttpHeaders } from '@angular/common/http';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
+import { KeysetPageResponse } from '../../../shared/models/keyset-page-response.model';
 import {
   CreateRepaymentRequest,
   EmiScheduleItem,
   LoanAccount,
+  LoanAccountStatus,
   RepaymentResponse,
 } from '../models/loan-account.model';
 
@@ -16,6 +18,24 @@ import {
 export class LoanService {
   private readonly http = inject(HttpClient);
   private readonly baseUrl = environment.apiUrl;
+
+  listAccountsCursor(params?: {
+    status?: LoanAccountStatus | null;
+    cursor?: string | null;
+    size?: number;
+  }): Observable<KeysetPageResponse<LoanAccount>> {
+    let httpParams = new HttpParams().set('size', String(params?.size ?? 20));
+    if (params?.status) {
+      httpParams = httpParams.set('status', params.status);
+    }
+    if (params?.cursor) {
+      httpParams = httpParams.set('cursor', params.cursor);
+    }
+    return this.http.get<KeysetPageResponse<LoanAccount>>(
+      `${this.baseUrl}/api/loan-accounts/cursor`,
+      { params: httpParams }
+    );
+  }
 
   disburse(applicationId: number): Observable<LoanAccount> {
     return this.http.post<LoanAccount>(

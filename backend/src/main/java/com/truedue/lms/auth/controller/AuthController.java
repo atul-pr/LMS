@@ -4,12 +4,14 @@ import com.truedue.lms.auth.dto.AuthResponse;
 import com.truedue.lms.auth.dto.LoginRequest;
 import com.truedue.lms.auth.dto.LogoutRequest;
 import com.truedue.lms.auth.dto.RefreshRequest;
+import com.truedue.lms.auth.dto.RegisterRequest;
 import com.truedue.lms.auth.dto.UserProfileResponse;
 import com.truedue.lms.auth.security.AuthPrincipal;
 import com.truedue.lms.auth.service.AuthService;
 import jakarta.validation.Valid;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,6 +27,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class AuthController {
 
     private final AuthService authService;
+
+    @PostMapping("/register")
+    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
+    }
 
     @PostMapping("/login")
     public ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request) {

@@ -1,5 +1,6 @@
 package com.truedue.lms.auth.controller;
 
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -8,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.truedue.lms.auth.config.CorsProperties;
 import com.truedue.lms.auth.config.JwtProperties;
+import com.truedue.lms.auth.dto.AuthResponse;
 import com.truedue.lms.auth.dto.UserProfileResponse;
 import com.truedue.lms.auth.entity.Role;
 import com.truedue.lms.auth.entity.RoleName;
@@ -121,6 +123,39 @@ class AuthControllerSecurityMockMvcTest {
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.fieldErrors.email").exists())
                 .andExpect(jsonPath("$.fieldErrors.password").exists());
+    }
+
+    @Test
+    void registerEndpointIsPublicAndReturnsCreatedTokens() throws Exception {
+        UserProfileResponse profile = new UserProfileResponse(
+                202L,
+                "newborrower@truedue.test",
+                "New Borrower",
+                "ACTIVE",
+                Set.of("CUSTOMER"),
+                Instant.parse("2026-12-01T00:00:00Z")
+        );
+        AuthResponse response = AuthResponse.bearer(
+                "jwt-access",
+                Instant.parse("2026-12-01T00:15:00Z"),
+                "jwt-refresh",
+                Instant.parse("2026-12-08T00:00:00Z"),
+                profile
+        );
+        when(authService.register(any())).thenReturn(response);
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "fullName": "New Borrower",
+                                  "email": "newborrower@truedue.test",
+                                  "password": "Password123!"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.accessToken").value("jwt-access"))
+                .andExpect(jsonPath("$.user.roles[0]").value("CUSTOMER"));
     }
 
     private String issueToken(Long userId, String email, RoleName roleName) {

@@ -5,15 +5,20 @@ import com.truedue.lms.auth.dto.AuthResponse;
 import com.truedue.lms.auth.dto.LoginRequest;
 import com.truedue.lms.auth.dto.LogoutRequest;
 import com.truedue.lms.auth.dto.RefreshRequest;
+import com.truedue.lms.auth.dto.RegisterRequest;
 import com.truedue.lms.auth.dto.UserProfileResponse;
+import com.truedue.lms.auth.entity.Role;
+import com.truedue.lms.auth.entity.RoleName;
 import com.truedue.lms.auth.entity.User;
 import com.truedue.lms.auth.exception.AccountLockedException;
 import com.truedue.lms.auth.exception.InvalidTokenException;
 import com.truedue.lms.auth.exception.ResourceNotFoundException;
+import com.truedue.lms.auth.repository.RoleRepository;
 import com.truedue.lms.auth.repository.UserRepository;
 import com.truedue.lms.auth.service.JwtService.IssuedAccessToken;
 import com.truedue.lms.auth.service.RefreshTokenService.IssuedRefreshToken;
 import com.truedue.lms.auth.service.RefreshTokenService.RotatedRefreshToken;
+import com.truedue.lms.common.exception.ConflictException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Set;
@@ -30,11 +35,47 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
 
     private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
     private final RefreshTokenService refreshTokenService;
     private final LockoutProperties lockoutProperties;
     private final Clock clock;
+
+    @Transactional
+    public AuthResponse register(RegisterRequest request) {
+        Instant now = Instant.now(clock);
+        String normalizedEmail = request.email().trim().toLowerCase();
+
+        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
+            throw new ConflictException(
+                    "EMAIL_ALREADY_REGISTERED",
+                    "An account with this email is already registered"
+            );
+        }
+
+        Role customerRole = roleRepository.findByName(RoleName.CUSTOMER)
+                .orElseThrow(() -> new IllegalStateException("Required CUSTOMER role is not seeded"));
+
+        User user = new User(
+                normalizedEmail,
+                passwordEncoder.encode(request.password()),
+                request.fullName().trim(),
+                Set.of(customerRole),
+                now
+        );
+        User saved = userRepository.save(user);
+
+        IssuedAccessToken accessToken = jwtService.generateAccessToken(saved);
+        IssuedRefreshToken refreshToken = refreshTokenService.issueToken(saved);
+        return AuthResponse.bearer(
+                accessToken.token(),
+                accessToken.expiresAt(),
+                refreshToken.rawToken(),
+                refreshToken.expiresAt(),
+                toProfile(saved)
+        );
+    }
 
     @Transactional(noRollbackFor = {BadCredentialsException.class, AccountLockedException.class, DisabledException.class})
     public AuthResponse login(LoginRequest request) {

@@ -91,6 +91,13 @@ export const routes: Routes = [
         loadChildren: () =>
           import('./features/monitoring/monitoring.routes').then((m) => m.MONITORING_ROUTES),
       },
+      {
+        path: 'admin',
+        canActivate: [roleGuard],
+        data: { roles: ['ADMIN'] },
+        loadChildren: () =>
+          import('./features/admin/admin.routes').then((m) => m.ADMIN_ROUTES),
+      },
     ],
   },
   {

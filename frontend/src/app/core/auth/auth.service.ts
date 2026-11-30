@@ -3,7 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, catchError, finalize, map, of, shareReplay, tap, throwError } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import { AuthResponse, LoginRequest, RoleName, UserProfile } from './auth.models';
+import { AuthResponse, LoginRequest, RegisterRequest, RoleName, UserProfile } from './auth.models';
 import { TokenStorageService } from './token-storage.service';
 
 /**
@@ -25,6 +25,12 @@ export class AuthService {
   login(credentials: LoginRequest): Observable<AuthResponse> {
     return this.http
       .post<AuthResponse>(`${this.authBaseUrl}/login`, credentials)
+      .pipe(tap((response) => this.applyAuthResponse(response)));
+  }
+
+  register(payload: RegisterRequest): Observable<AuthResponse> {
+    return this.http
+      .post<AuthResponse>(`${this.authBaseUrl}/register`, payload)
       .pipe(tap((response) => this.applyAuthResponse(response)));
   }
 

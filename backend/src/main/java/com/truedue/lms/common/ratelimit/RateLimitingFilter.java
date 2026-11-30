@@ -28,6 +28,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class RateLimitingFilter extends OncePerRequestFilter {
 
     private static final String LOGIN_PATH = "/api/auth/login";
+    private static final String REGISTER_PATH = "/api/auth/register";
     private static final Pattern REPAYMENT_PATH_PATTERN =
             Pattern.compile("^/api/loan-accounts/\\d+/repayments$");
 
@@ -64,8 +65,9 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     }
 
     private RateLimitDecision evaluateLimit(HttpServletRequest request, String path) {
-        if (LOGIN_PATH.equals(path)) {
-            String key = "login:" + resolveClientIp(request);
+        if (LOGIN_PATH.equals(path) || REGISTER_PATH.equals(path)) {
+            String bucketPrefix = REGISTER_PATH.equals(path) ? "register:" : "login:";
+            String key = bucketPrefix + resolveClientIp(request);
             return rateLimiterService.tryConsume(
                     key,
                     properties.loginCapacity(),

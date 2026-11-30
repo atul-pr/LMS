@@ -17,14 +17,22 @@ interface NavItem {
 
 const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Customer Home', route: '/home/customer', icon: 'person', roles: ['CUSTOMER'] },
+  { label: 'Customer Profile', route: '/customer/profile', icon: 'badge', roles: ['CUSTOMER'] },
   { label: 'Apply for Loan', route: '/origination/apply', icon: 'post_add', roles: ['CUSTOMER'] },
   { label: 'My Applications', route: '/origination/applications', icon: 'list_alt', roles: ['CUSTOMER'] },
   { label: 'Loan Officer Home', route: '/home/officer', icon: 'assignment', roles: ['LOAN_OFFICER'] },
   { label: 'Review Queue', route: '/origination/officer/queue', icon: 'rate_review', roles: ['LOAN_OFFICER'] },
   { label: 'Approver Home', route: '/home/approver', icon: 'verified', roles: ['APPROVER'] },
   { label: 'Approval Queue', route: '/origination/approver/queue', icon: 'fact_check', roles: ['APPROVER'] },
+  {
+    label: 'Loan Accounts',
+    route: '/loan/accounts',
+    icon: 'account_balance_wallet',
+    roles: ['CUSTOMER', 'LOAN_OFFICER', 'APPROVER', 'ADMIN'],
+  },
   { label: 'Portfolio Monitoring', route: '/monitoring', icon: 'monitoring', roles: ['LOAN_OFFICER', 'APPROVER', 'ADMIN'] },
   { label: 'Admin Home', route: '/home/admin', icon: 'admin_panel_settings', roles: ['ADMIN'] },
+  { label: 'Admin Console', route: '/admin', icon: 'tune', roles: ['ADMIN'] },
 ];
 
 @Component({

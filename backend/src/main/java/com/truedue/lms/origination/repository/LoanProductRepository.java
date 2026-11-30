@@ -10,7 +10,11 @@ public interface LoanProductRepository extends JpaRepository<LoanProduct, Long> 
 
     List<LoanProduct> findAllByStatusOrderByNameAsc(LoanProductStatus status);
 
+    List<LoanProduct> findAllByOrderByNameAsc();
+
     Optional<LoanProduct> findByIdAndStatus(Long id, LoanProductStatus status);
 
     boolean existsByCode(String code);
+
+    boolean existsByCodeIgnoreCase(String code);
 }

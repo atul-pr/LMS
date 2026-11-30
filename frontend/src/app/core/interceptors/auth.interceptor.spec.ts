@@ -54,6 +54,16 @@ describe('authInterceptor', () => {
     expect(loginReq.request.headers.has('Authorization')).toBe(false);
     loginReq.flush({});
 
+    http.post(`${environment.apiUrl}/api/auth/register`, {}).subscribe();
+    const registerReq = httpMock.expectOne(`${environment.apiUrl}/api/auth/register`);
+    expect(registerReq.request.headers.has('Authorization')).toBe(false);
+    registerReq.flush({});
+
+    http.get('/actuator/metrics').subscribe();
+    const actuatorReq = httpMock.expectOne('/actuator/metrics');
+    expect(actuatorReq.request.headers.get('Authorization')).toBe('Bearer access-token-123');
+    actuatorReq.flush({ names: [] });
+
     http.get('https://example.com/public.json').subscribe();
     const extReq = httpMock.expectOne('https://example.com/public.json');
     expect(extReq.request.headers.has('Authorization')).toBe(false);

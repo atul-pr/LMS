@@ -2,7 +2,11 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
-import { LoanProduct } from '../models/loan-product.model';
+import {
+  CreateLoanProductRequest,
+  LoanProduct,
+  UpdateProductRateRequest,
+} from '../models/loan-product.model';
 
 @Injectable({ providedIn: 'root' })
 export class LoanProductService {
@@ -13,7 +17,19 @@ export class LoanProductService {
     return this.http.get<LoanProduct[]>(this.baseUrl);
   }
 
+  listAllProducts(): Observable<LoanProduct[]> {
+    return this.http.get<LoanProduct[]>(`${this.baseUrl}/all`);
+  }
+
   getProduct(id: number): Observable<LoanProduct> {
     return this.http.get<LoanProduct>(`${this.baseUrl}/${id}`);
+  }
+
+  createProduct(payload: CreateLoanProductRequest): Observable<LoanProduct> {
+    return this.http.post<LoanProduct>(this.baseUrl, payload);
+  }
+
+  updateProductRates(id: number, payload: UpdateProductRateRequest): Observable<LoanProduct> {
+    return this.http.patch<LoanProduct>(`${this.baseUrl}/${id}/rates`, payload);
   }
 }

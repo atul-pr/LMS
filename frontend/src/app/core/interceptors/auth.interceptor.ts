@@ -11,7 +11,12 @@ import { AuthService } from '../auth/auth.service';
 import { TokenStorageService } from '../auth/token-storage.service';
 
 const RETRY_ATTEMPTED = new HttpContextToken<boolean>(() => false);
-const PUBLIC_AUTH_PATHS = ['/api/auth/login', '/api/auth/refresh', '/api/auth/logout'];
+const PUBLIC_AUTH_PATHS = [
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/refresh',
+  '/api/auth/logout',
+];
 
 function isPublicAuthRequest(url: string): boolean {
   return PUBLIC_AUTH_PATHS.some((path) => url.includes(path));
@@ -19,7 +24,9 @@ function isPublicAuthRequest(url: string): boolean {
 
 function isBackendRequest(url: string): boolean {
   return (
-    (environment.apiUrl.length > 0 && url.startsWith(environment.apiUrl)) || url.startsWith('/api')
+    (environment.apiUrl.length > 0 && url.startsWith(environment.apiUrl)) ||
+    url.startsWith('/api') ||
+    url.startsWith('/actuator')
   );
 }
 

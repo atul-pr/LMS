@@ -25,7 +25,7 @@ test('full lending UI workflow: login, apply, review, approve, disburse, repay, 
 
   // 1. Customer logs in, ensures KYC profile exists, and submits a loan application.
   await loginAs(page, 'customer@truedue.test');
-  await page.getByRole('link', { name: 'Customer Profile' }).click();
+  await page.getByRole('link', { name: 'Customer Profile', exact: true }).click();
   await expect(page).toHaveURL(/\/customer\/profile/);
 
   const kycSaveBtn = page.getByRole('button', { name: 'Save KYC Profile' });
@@ -38,7 +38,7 @@ test('full lending UI workflow: login, apply, review, approve, disburse, repay, 
     await expect(page.getByText(/KYC Status:/)).toBeVisible();
   }
 
-  await page.getByRole('link', { name: 'Apply for Loan' }).first().click();
+  await page.getByRole('link', { name: 'Apply for Loan', exact: true }).first().click();
   await expect(page).toHaveURL(/\/origination\/apply/);
   await page.locator('mat-select[formcontrolname="productId"]').click();
   await page.getByRole('option', { name: /Personal Loan Standard/i }).click();
@@ -53,7 +53,7 @@ test('full lending UI workflow: login, apply, review, approve, disburse, repay, 
   // 2. Loan Officer logs in, opens Review Queue, and starts review.
   await logout(page);
   await loginAs(page, 'officer@truedue.test');
-  await page.getByRole('link', { name: 'Review Queue' }).click();
+  await page.getByRole('link', { name: 'Review Queue', exact: true }).click();
   await expect(page.getByText('Officer Review Queue')).toBeVisible();
   await page.getByRole('link', { name: 'Open' }).first().click();
   await page.getByRole('button', { name: 'Start Review' }).click();
@@ -62,7 +62,7 @@ test('full lending UI workflow: login, apply, review, approve, disburse, repay, 
   // 3. Approver logs in, opens application from Approval Queue, approves, and disburses.
   await logout(page);
   await loginAs(page, 'approver@truedue.test');
-  await page.getByRole('link', { name: 'Approval Queue' }).click();
+  await page.getByRole('link', { name: 'Approval Queue', exact: true }).click();
   await expect(page.getByText('Approver Decision Queue')).toBeVisible();
   await page.getByRole('link', { name: 'View' }).first().click();
   await expect(page).toHaveURL(/\/origination\/applications\/\d+/);
@@ -79,7 +79,7 @@ test('full lending UI workflow: login, apply, review, approve, disburse, repay, 
   await expect(page.getByText(/Last posted: PAY-/)).toBeVisible();
 
   // 5. Inspect Portfolio Monitoring dashboard and verify classification bucket canvas renders.
-  await page.getByRole('link', { name: 'Portfolio Monitoring' }).click();
+  await page.getByRole('link', { name: 'Portfolio Monitoring', exact: true }).click();
   await expect(page.getByText('Portfolio Monitoring')).toBeVisible();
   await expect(page.getByText('Accounts by Classification Bucket')).toBeVisible();
   const chartCanvas = page.locator('app-bucket-chart canvas');

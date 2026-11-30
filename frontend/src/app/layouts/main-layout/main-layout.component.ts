@@ -31,6 +31,7 @@ const NAV_ITEMS: readonly NavItem[] = [
     roles: ['CUSTOMER', 'LOAN_OFFICER', 'APPROVER', 'ADMIN'],
   },
   { label: 'Portfolio Monitoring', route: '/monitoring', icon: 'monitoring', roles: ['LOAN_OFFICER', 'APPROVER', 'ADMIN'] },
+  { label: 'General Ledger', route: '/ledger', icon: 'account_balance', roles: ['APPROVER', 'ADMIN'] },
   { label: 'Admin Home', route: '/home/admin', icon: 'admin_panel_settings', roles: ['ADMIN'] },
   { label: 'Admin Console', route: '/admin', icon: 'tune', roles: ['ADMIN'] },
 ];

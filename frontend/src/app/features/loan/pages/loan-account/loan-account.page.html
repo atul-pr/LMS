@@ -17,6 +17,15 @@
             {{ current.dpd }}
           </mat-card-subtitle>
         </div>
+        <button
+          mat-stroked-button
+          type="button"
+          class="statement-btn"
+          [disabled]="downloadingStatement()"
+          (click)="downloadStatement()"
+        >
+          {{ downloadingStatement() ? 'Generating Statement...' : 'Download Statement' }}
+        </button>
       </mat-card-header>
 
       <mat-card-content class="summary-grid">
@@ -136,13 +145,23 @@
           }
 
           @if (lastRepayment(); as latest) {
-            <p class="repayment-receipt">
-              Last posted: {{ latest.paymentReference }} — Total
-              {{ latest.amount | number: '1.2-2' }} (Principal:
-              {{ latest.principalComponent | number: '1.2-2' }}, Interest:
-              {{ latest.interestComponent | number: '1.2-2' }}, Penalty:
-              {{ (latest.penaltyComponent ?? 0) | number: '1.2-2' }})
-            </p>
+            <div class="repayment-receipt">
+              <span>
+                Last posted: {{ latest.paymentReference }} — Total
+                {{ latest.amount | number: '1.2-2' }} (Principal:
+                {{ latest.principalComponent | number: '1.2-2' }}, Interest:
+                {{ latest.interestComponent | number: '1.2-2' }}, Penalty:
+                {{ (latest.penaltyComponent ?? 0) | number: '1.2-2' }})
+              </span>
+              <button
+                mat-stroked-button
+                type="button"
+                [disabled]="downloadingReceiptId() === latest.id"
+                (click)="downloadRepaymentReceipt(latest)"
+              >
+                {{ downloadingReceiptId() === latest.id ? 'Downloading...' : 'Download Receipt' }}
+              </button>
+            </div>
           }
         } @else {
           <p class="closed-notice">
@@ -272,6 +291,60 @@
         }
       </mat-card-content>
     </mat-card>
+
+    @if (repayments().length > 0) {
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-title>Repayment History &amp; Receipts</mat-card-title>
+          <mat-card-subtitle>{{ repayments().length }} posted repayments</mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content class="table-wrapper">
+          <table
+            mat-table
+            [dataSource]="repayments()"
+            [trackBy]="trackByRepayment"
+            class="emi-table repayments-table"
+          >
+            <ng-container matColumnDef="paidAt">
+              <th mat-header-cell *matHeaderCellDef>Paid At</th>
+              <td mat-cell *matCellDef="let rep">{{ rep.paidAt | date: 'medium' }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="paymentReference">
+              <th mat-header-cell *matHeaderCellDef>Reference</th>
+              <td mat-cell *matCellDef="let rep">{{ rep.paymentReference }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="mode">
+              <th mat-header-cell *matHeaderCellDef>Mode</th>
+              <td mat-cell *matCellDef="let rep">{{ rep.mode ?? 'REGULAR' }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="amount">
+              <th mat-header-cell *matHeaderCellDef>Amount</th>
+              <td mat-cell *matCellDef="let rep">{{ rep.amount | number: '1.2-2' }}</td>
+            </ng-container>
+
+            <ng-container matColumnDef="actions">
+              <th mat-header-cell *matHeaderCellDef>Receipt</th>
+              <td mat-cell *matCellDef="let rep">
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="downloadingReceiptId() === rep.id"
+                  (click)="downloadRepaymentReceipt(rep)"
+                >
+                  {{ downloadingReceiptId() === rep.id ? 'Downloading...' : 'Receipt PDF' }}
+                </button>
+              </td>
+            </ng-container>
+
+            <tr mat-header-row *matHeaderRowDef="repaymentColumns"></tr>
+            <tr mat-row *matRowDef="let rep; columns: repaymentColumns"></tr>
+          </table>
+        </mat-card-content>
+      </mat-card>
+    }
   } @else {
     <mat-card appearance="outlined">
       <mat-card-content>Loan account not found or inaccessible.</mat-card-content>

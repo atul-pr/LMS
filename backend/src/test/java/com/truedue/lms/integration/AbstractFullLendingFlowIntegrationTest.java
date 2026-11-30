@@ -282,6 +282,72 @@ abstract class AbstractFullLendingFlowIntegrationTest {
                 BigDecimal.class
         );
         assertThat(postCloseDebits).isEqualByComparingTo(postCloseCredits);
+
+        // 8. Verify PostgreSQL monthly partitioning on ledger_entries, PDF generation, and Trial Balance parity.
+        String ledgerRelKind = jdbcTemplate.queryForObject(
+                "SELECT c.relkind::text FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace "
+                        + "WHERE n.nspname = current_schema() AND c.relname = 'ledger_entries'",
+                String.class
+        );
+        assertThat(ledgerRelKind).isEqualTo("p");
+
+        Integer partitionCount = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM pg_inherits i "
+                        + "JOIN pg_class parent ON parent.oid = i.inhparent "
+                        + "JOIN pg_namespace n ON n.oid = parent.relnamespace "
+                        + "WHERE n.nspname = current_schema() AND parent.relname = 'ledger_entries'",
+                Integer.class
+        );
+        assertThat(partitionCount).isGreaterThanOrEqualTo(30);
+
+        MvcResult sanctionPdf = mockMvc.perform(get("/api/loan-applications/{id}/sanction-letter", applicationId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(sanctionPdf.getResponse().getContentType()).isEqualTo(MediaType.APPLICATION_PDF_VALUE);
+        assertThat(new String(sanctionPdf.getResponse().getContentAsByteArray(), 0, 5)).isEqualTo("%PDF-");
+
+        MvcResult repaymentsList = mockMvc.perform(get("/api/loan-accounts/{id}/repayments", loanAccountId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(3))
+                .andReturn();
+        Long firstRepaymentId = objectMapper.readTree(repaymentsList.getResponse().getContentAsString())
+                .get(0).get("id").asLong();
+
+        MvcResult receiptPdf = mockMvc.perform(get("/api/loan-accounts/{id}/repayments/{repId}/receipt",
+                        loanAccountId, firstRepaymentId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(new String(receiptPdf.getResponse().getContentAsByteArray(), 0, 5)).isEqualTo("%PDF-");
+
+        MvcResult statementPdf = mockMvc.perform(get("/api/loan-accounts/{id}/statement", loanAccountId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(new String(statementPdf.getResponse().getContentAsByteArray(), 0, 5)).isEqualTo("%PDF-");
+
+        mockMvc.perform(get("/api/ledger/trial-balance")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isForbidden());
+
+        MvcResult trialBalanceResult = mockMvc.perform(get("/api/ledger/trial-balance")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + approverToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.balanced").value(true))
+                .andReturn();
+        JsonNode tbJson = objectMapper.readTree(trialBalanceResult.getResponse().getContentAsString());
+        assertThat(tbJson.get("totalDebits").decimalValue()).isEqualByComparingTo(postCloseDebits);
+        assertThat(tbJson.get("totalCredits").decimalValue()).isEqualByComparingTo(postCloseCredits);
+
+        String todayUtc = java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString();
+        mockMvc.perform(get("/api/ledger/entries")
+                        .param("from", todayUtc)
+                        .param("to", todayUtc)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + approverToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(org.hamcrest.Matchers.greaterThan(0)));
     }
 
     private void assertBalanced(List<LedgerEntry> entries, BigDecimal expectedTotal) {

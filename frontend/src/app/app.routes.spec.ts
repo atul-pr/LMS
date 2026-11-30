@@ -3,6 +3,7 @@ import { routes } from './app.routes';
 import { ADMIN_ROUTES } from './features/admin/admin.routes';
 import { AUTH_ROUTES } from './features/auth/auth.routes';
 import { CUSTOMER_ROUTES } from './features/customer/customer.routes';
+import { LEDGER_ROUTES } from './features/ledger/ledger.routes';
 import { LOAN_ROUTES } from './features/loan/loan.routes';
 import { MONITORING_ROUTES } from './features/monitoring/monitoring.routes';
 import { ORIGINATION_ROUTES } from './features/origination/origination.routes';
@@ -29,11 +30,12 @@ describe('Lazy Route Configuration', () => {
     expect(collectEagerComponentRoutes(ORIGINATION_ROUTES)).toEqual([]);
     expect(collectEagerComponentRoutes(LOAN_ROUTES)).toEqual([]);
     expect(collectEagerComponentRoutes(MONITORING_ROUTES)).toEqual([]);
+    expect(collectEagerComponentRoutes(LEDGER_ROUTES)).toEqual([]);
     expect(collectEagerComponentRoutes(ADMIN_ROUTES)).toEqual([]);
   });
 
   it('registers lazy feature loaders for every domain module', () => {
-    const featurePaths = ['auth', 'customer', 'origination', 'loan', 'monitoring', 'admin'];
+    const featurePaths = ['auth', 'customer', 'origination', 'loan', 'monitoring', 'ledger', 'admin'];
     const shell = routes.find((route) => route.path === '');
     const allTopAndShellRoutes = [...routes, ...(shell?.children ?? [])];
 

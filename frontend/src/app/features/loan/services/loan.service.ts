@@ -68,6 +68,25 @@ export class LoanService {
     );
   }
 
+  listRepayments(accountId: number): Observable<RepaymentResponse[]> {
+    return this.http.get<RepaymentResponse[]>(
+      `${this.baseUrl}/api/loan-accounts/${accountId}/repayments`
+    );
+  }
+
+  downloadStatement(accountId: number): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/api/loan-accounts/${accountId}/statement`, {
+      responseType: 'blob',
+    });
+  }
+
+  downloadRepaymentReceipt(accountId: number, repaymentId: number): Observable<Blob> {
+    return this.http.get(
+      `${this.baseUrl}/api/loan-accounts/${accountId}/repayments/${repaymentId}/receipt`,
+      { responseType: 'blob' }
+    );
+  }
+
   postRepayment(
     accountId: number,
     payload: CreateRepaymentRequest,

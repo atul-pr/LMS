@@ -284,4 +284,45 @@ describe('LoanAccountPageComponent', () => {
 
     expect(writeOffSpy).toHaveBeenCalledWith(77, 'Unrecoverable default');
   });
+
+  it('downloads statement of account and repayment receipt PDFs', async () => {
+    const downloadStatementSpy = vi.fn(() => of(new Blob(['%PDF-1.4'], { type: 'application/pdf' })));
+    const downloadReceiptSpy = vi.fn(() => of(new Blob(['%PDF-1.4'], { type: 'application/pdf' })));
+    const { fixture } = await setup();
+    const loanService = TestBed.inject(LoanService) as unknown as {
+      downloadStatement: ReturnType<typeof vi.fn>;
+      downloadRepaymentReceipt: ReturnType<typeof vi.fn>;
+    };
+    loanService.downloadStatement = downloadStatementSpy;
+    loanService.downloadRepaymentReceipt = downloadReceiptSpy;
+
+    const rep: RepaymentResponse = {
+      id: 901,
+      loanAccountId: 77,
+      amount: 600,
+      principalComponent: 500,
+      interestComponent: 100,
+      paymentReference: 'PAY-901',
+      paymentMethod: 'UPI',
+      status: 'COMPLETED',
+      outstandingPrincipal: 100,
+      outstandingInterest: 0,
+      accountStatus: 'ACTIVE',
+      paidAt: '2026-12-01T00:15:00Z',
+    };
+    fixture.componentInstance['repayments'].set([rep]);
+    fixture.detectChanges();
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Download Statement');
+    expect(text).toContain('PAY-901');
+    expect(text).toContain('Receipt PDF');
+
+    fixture.componentInstance.downloadStatement();
+    fixture.componentInstance.downloadRepaymentReceipt(rep);
+    fixture.detectChanges();
+
+    expect(downloadStatementSpy).toHaveBeenCalledWith(77);
+    expect(downloadReceiptSpy).toHaveBeenCalledWith(77, 901);
+  });
 });

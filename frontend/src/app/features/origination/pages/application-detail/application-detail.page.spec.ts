@@ -154,4 +154,21 @@ describe('ApplicationDetailPageComponent', () => {
     expect(disburseSpy).toHaveBeenCalledWith(55);
     expect(navigateSpy).toHaveBeenCalledWith(['/loan/accounts', 77]);
   });
+
+  it('allows downloading sanction letter on APPROVED applications', async () => {
+    const downloadSpy = vi.fn(() => of(new Blob(['%PDF-1.4'], { type: 'application/pdf' })));
+    const fixture = await setup(['CUSTOMER'], 'APPROVED');
+    const appService = TestBed.inject(LoanApplicationService) as unknown as {
+      downloadSanctionLetter: ReturnType<typeof vi.fn>;
+    };
+    appService.downloadSanctionLetter = downloadSpy;
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Download Sanction Letter');
+
+    fixture.componentInstance.downloadSanctionLetter();
+    fixture.detectChanges();
+
+    expect(downloadSpy).toHaveBeenCalledWith(55);
+  });
 });

@@ -9,6 +9,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { Observable, finalize, forkJoin } from 'rxjs';
 import { AuthService } from '../../../../core/auth/auth.service';
+import { triggerBlobDownload } from '../../../../shared/utils/file-download.util';
 import { LoanService } from '../../../loan/services/loan.service';
 import {
   DecisionDialogComponent,
@@ -53,6 +54,7 @@ export class ApplicationDetailPageComponent implements OnInit {
   protected readonly history = signal<AuditLogEntry[]>([]);
   protected readonly loading = signal(true);
   protected readonly actionInProgress = signal(false);
+  protected readonly downloadingLetter = signal(false);
 
   protected readonly canEditOrSubmit = computed(
     () => this.application()?.status === 'DRAFT' && this.authService.hasAnyRole(['CUSTOMER'])
@@ -73,6 +75,11 @@ export class ApplicationDetailPageComponent implements OnInit {
       this.application()?.status === 'APPROVED' &&
       this.authService.hasAnyRole(['LOAN_OFFICER', 'APPROVER', 'ADMIN'])
   );
+
+  protected readonly canDownloadSanctionLetter = computed(() => {
+    const status = this.application()?.status;
+    return status === 'APPROVED' || status === 'DISBURSED';
+  });
 
   protected readonly backRoute = computed(() => {
     if (this.authService.hasAnyRole(['LOAN_OFFICER'])) {
@@ -167,6 +174,20 @@ export class ApplicationDetailPageComponent implements OnInit {
         error: () => {
           this.loadDetails(app.id);
         },
+      });
+  }
+
+  downloadSanctionLetter(): void {
+    const app = this.application();
+    if (!app || !this.canDownloadSanctionLetter() || this.downloadingLetter()) {
+      return;
+    }
+    this.downloadingLetter.set(true);
+    this.applicationService
+      .downloadSanctionLetter(app.id)
+      .pipe(finalize(() => this.downloadingLetter.set(false)))
+      .subscribe((blob) => {
+        triggerBlobDownload(blob, `sanction-letter-${app.applicationNumber}.pdf`);
       });
   }
 

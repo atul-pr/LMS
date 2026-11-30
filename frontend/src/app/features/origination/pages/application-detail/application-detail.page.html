@@ -38,8 +38,24 @@
         }
       </mat-card-content>
 
-      @if (canEditOrSubmit() || canStartReview() || canDecide() || canDisburse()) {
+      @if (
+        canEditOrSubmit() ||
+        canStartReview() ||
+        canDecide() ||
+        canDisburse() ||
+        canDownloadSanctionLetter()
+      ) {
         <mat-card-actions align="end" class="detail-actions">
+          @if (canDownloadSanctionLetter()) {
+            <button
+              mat-stroked-button
+              type="button"
+              [disabled]="downloadingLetter()"
+              (click)="downloadSanctionLetter()"
+            >
+              {{ downloadingLetter() ? 'Generating PDF...' : 'Download Sanction Letter' }}
+            </button>
+          }
           @if (canEditOrSubmit()) {
             <a
               mat-stroked-button

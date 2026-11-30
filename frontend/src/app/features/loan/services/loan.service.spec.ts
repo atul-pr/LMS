@@ -55,5 +55,24 @@ describe('LoanService', () => {
     expect(repayReq.request.headers.get('Idempotency-Key')).toBe('idem-key-123');
     expect(repayReq.request.body).toEqual({ amount: 250, paymentMethod: 'UPI' });
     repayReq.flush({ id: 901 });
+
+    service.listRepayments(77).subscribe();
+    const listRepReq = httpMock.expectOne(`${environment.apiUrl}/api/loan-accounts/77/repayments`);
+    expect(listRepReq.request.method).toBe('GET');
+    listRepReq.flush([]);
+
+    service.downloadStatement(77).subscribe();
+    const stmtReq = httpMock.expectOne(`${environment.apiUrl}/api/loan-accounts/77/statement`);
+    expect(stmtReq.request.method).toBe('GET');
+    expect(stmtReq.request.responseType).toBe('blob');
+    stmtReq.flush(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
+
+    service.downloadRepaymentReceipt(77, 901).subscribe();
+    const rcptReq = httpMock.expectOne(
+      `${environment.apiUrl}/api/loan-accounts/77/repayments/901/receipt`
+    );
+    expect(rcptReq.request.method).toBe('GET');
+    expect(rcptReq.request.responseType).toBe('blob');
+    rcptReq.flush(new Blob(['%PDF-1.4'], { type: 'application/pdf' }));
   });
 });

@@ -92,6 +92,13 @@ export const routes: Routes = [
           import('./features/monitoring/monitoring.routes').then((m) => m.MONITORING_ROUTES),
       },
       {
+        path: 'ledger',
+        canActivate: [roleGuard],
+        data: { roles: ['APPROVER', 'ADMIN'] },
+        loadChildren: () =>
+          import('./features/ledger/ledger.routes').then((m) => m.LEDGER_ROUTES),
+      },
+      {
         path: 'admin',
         canActivate: [roleGuard],
         data: { roles: ['ADMIN'] },

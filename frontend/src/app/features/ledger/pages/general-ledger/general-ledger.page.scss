@@ -1,0 +1,84 @@
+.ledger-page {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ledger-header h1 {
+  margin: 0 0 4px;
+  font-size: 1.5rem;
+}
+
+.subtitle {
+  margin: 0;
+  color: rgba(0, 0, 0, 0.65);
+}
+
+.filter-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.filter-form button {
+  margin-top: 8px;
+  height: 44px;
+}
+
+.ledger-loading {
+  display: flex;
+  justify-content: center;
+  padding: 28px 0;
+}
+
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+}
+
+.kpi-card {
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.kpi-label {
+  font-size: 0.82rem;
+  color: rgba(0, 0, 0, 0.62);
+}
+
+.kpi-value {
+  font-size: 1.35rem;
+}
+
+.status-balanced {
+  color: #1b5e20;
+}
+
+.status-unbalanced {
+  color: #b71c1c;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+}
+
+.ledger-table {
+  width: 100%;
+}
+
+.clickable-row {
+  cursor: pointer;
+}
+
+.clickable-row:hover {
+  background-color: rgba(25, 118, 210, 0.06);
+}
+
+.empty-entries {
+  padding: 16px 0 8px;
+  color: rgba(0, 0, 0, 0.6);
+}

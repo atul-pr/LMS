@@ -11,8 +11,9 @@ import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { ActivatedRoute, RouterLink } from '@angular/router';
-import { finalize, forkJoin } from 'rxjs';
+import { finalize, forkJoin, of } from 'rxjs';
 import { AuthService } from '../../../../core/auth/auth.service';
+import { triggerBlobDownload } from '../../../../shared/utils/file-download.util';
 import { InstallmentStatusChipComponent } from '../../components/installment-status-chip/installment-status-chip.component';
 import {
   EmiScheduleItem,
@@ -54,10 +55,13 @@ export class LoanAccountPageComponent implements OnInit {
 
   protected readonly trackByInstallment = (_index: number, item: EmiScheduleItem): number =>
     item.id;
+  protected readonly trackByRepayment = (_index: number, item: RepaymentResponse): number =>
+    item.id;
   protected readonly virtualScrollThreshold = 24;
 
   protected readonly account = signal<LoanAccount | null>(null);
   protected readonly schedule = signal<EmiScheduleItem[]>([]);
+  protected readonly repayments = signal<RepaymentResponse[]>([]);
   protected readonly loading = signal(true);
   protected readonly submittingRepayment = signal(false);
   protected readonly activeIdempotencyKey = signal<string | null>(null);
@@ -66,6 +70,16 @@ export class LoanAccountPageComponent implements OnInit {
   protected readonly foreclosureQuote = signal<ForeclosureQuote | null>(null);
   protected readonly loadingQuote = signal(false);
   protected readonly writingOff = signal(false);
+  protected readonly downloadingStatement = signal(false);
+  protected readonly downloadingReceiptId = signal<number | null>(null);
+
+  protected readonly repaymentColumns = [
+    'paidAt',
+    'paymentReference',
+    'mode',
+    'amount',
+    'actions',
+  ];
 
   protected readonly displayedColumns = [
     'installmentNumber',
@@ -267,6 +281,34 @@ export class LoanAccountPageComponent implements OnInit {
       });
   }
 
+  downloadStatement(): void {
+    const current = this.account();
+    if (!current || this.downloadingStatement()) {
+      return;
+    }
+    this.downloadingStatement.set(true);
+    this.loanService
+      .downloadStatement(current.id)
+      .pipe(finalize(() => this.downloadingStatement.set(false)))
+      .subscribe((blob) => {
+        triggerBlobDownload(blob, `statement-${current.accountNumber}.pdf`);
+      });
+  }
+
+  downloadRepaymentReceipt(repayment: RepaymentResponse): void {
+    const current = this.account();
+    if (!current || this.downloadingReceiptId() === repayment.id) {
+      return;
+    }
+    this.downloadingReceiptId.set(repayment.id);
+    this.loanService
+      .downloadRepaymentReceipt(current.id, repayment.id)
+      .pipe(finalize(() => this.downloadingReceiptId.set(null)))
+      .subscribe((blob) => {
+        triggerBlobDownload(blob, `repayment-receipt-${repayment.paymentReference}.pdf`);
+      });
+  }
+
   private buildPayloadSignature(): string {
     const { amount, paymentMethod, mode } = this.repaymentForm.getRawValue();
     const numericAmount = Number(amount);
@@ -276,19 +318,25 @@ export class LoanAccountPageComponent implements OnInit {
 
   private loadAccountData(accountId: number): void {
     this.loading.set(true);
+    const repayments$ = this.loanService.listRepayments
+      ? this.loanService.listRepayments(accountId)
+      : of([] as RepaymentResponse[]);
     forkJoin({
       account: this.loanService.getAccount(accountId),
       schedule: this.loanService.getSchedule(accountId),
+      repayments: repayments$,
     })
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe({
-        next: ({ account, schedule }) => {
+        next: ({ account, schedule, repayments }) => {
           this.account.set(account);
           this.schedule.set(schedule);
+          this.repayments.set(repayments);
         },
         error: () => {
           this.account.set(null);
           this.schedule.set([]);
+          this.repayments.set([]);
         },
       });
   }

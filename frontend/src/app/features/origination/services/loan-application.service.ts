@@ -72,4 +72,8 @@ export class LoanApplicationService {
   getHistory(id: number): Observable<AuditLogEntry[]> {
     return this.http.get<AuditLogEntry[]>(`${this.historyBaseUrl}/${id}/history`);
   }
+
+  downloadSanctionLetter(id: number): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/${id}/sanction-letter`, { responseType: 'blob' });
+  }
 }

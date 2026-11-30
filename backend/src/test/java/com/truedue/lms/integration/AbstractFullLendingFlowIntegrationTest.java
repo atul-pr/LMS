@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.actuate.observability.AutoConfigureObservability;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.HttpHeaders;
@@ -47,6 +48,7 @@ import org.springframework.test.web.servlet.MvcResult;
         "truedue.rate-limit.repayment-capacity=100"
 })
 @AutoConfigureMockMvc
+@AutoConfigureObservability
 abstract class AbstractFullLendingFlowIntegrationTest {
 
     @Autowired

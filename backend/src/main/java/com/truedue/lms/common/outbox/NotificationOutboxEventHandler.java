@@ -3,6 +3,8 @@ package com.truedue.lms.common.outbox;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.truedue.lms.common.logging.LogMasker;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.Map;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
@@ -121,7 +123,7 @@ public class NotificationOutboxEventHandler implements OutboxEventHandler {
         return switch (eventType) {
             case EVENT_LOAN_APPROVED -> {
                 String appNumber = stringOrDefault(payload, "applicationNumber", "#" + aggregateId);
-                String amount = stringOrDefault(payload, "requestedAmount", "-");
+                String amount = moneyOrDefault(payload, "requestedAmount", "-");
                 yield new EmailContent(
                         "TrueDue Loan Approved - Application " + appNumber,
                         "%s%n%nYour loan application (%s) has been approved for amount %s.%n"
@@ -131,7 +133,7 @@ public class NotificationOutboxEventHandler implements OutboxEventHandler {
             }
             case EVENT_LOAN_DISBURSED -> {
                 String accountNumber = stringOrDefault(payload, "accountNumber", "#" + aggregateId);
-                String principal = stringOrDefault(payload, "principalAmount", "-");
+                String principal = moneyOrDefault(payload, "principalAmount", "-");
                 String firstDue = stringOrDefault(payload, "firstDueDate", "-");
                 yield new EmailContent(
                         "TrueDue Loan Disbursed - Account " + accountNumber,
@@ -141,10 +143,10 @@ public class NotificationOutboxEventHandler implements OutboxEventHandler {
             }
             case EVENT_REPAYMENT_RECEIVED -> {
                 String ref = stringOrDefault(payload, "paymentReference", "#" + aggregateId);
-                String total = stringOrDefault(payload, "amount", "-");
-                String principal = stringOrDefault(payload, "principalComponent", "0.00");
-                String interest = stringOrDefault(payload, "interestComponent", "0.00");
-                String penalty = stringOrDefault(payload, "penaltyComponent", "0.00");
+                String total = moneyOrDefault(payload, "amount", "-");
+                String principal = moneyOrDefault(payload, "principalComponent", "0.00");
+                String interest = moneyOrDefault(payload, "interestComponent", "0.00");
+                String penalty = moneyOrDefault(payload, "penaltyComponent", "0.00");
                 String status = stringOrDefault(payload, "status", "ACTIVE");
                 yield new EmailContent(
                         "TrueDue Repayment Receipt - " + ref,
@@ -166,6 +168,20 @@ public class NotificationOutboxEventHandler implements OutboxEventHandler {
     private String stringOrDefault(Map<String, Object> payload, String key, String fallback) {
         String val = stringVal(payload, key);
         return val != null ? val : fallback;
+    }
+
+    private String moneyOrDefault(Map<String, Object> payload, String key, String fallback) {
+        Object value = payload.get(key);
+        if (value == null) {
+            return fallback;
+        }
+        try {
+            return new BigDecimal(String.valueOf(value).trim())
+                    .setScale(2, RoundingMode.HALF_UP)
+                    .toPlainString();
+        } catch (NumberFormatException ex) {
+            return stringOrDefault(payload, key, fallback);
+        }
     }
 
     private String stringVal(Map<String, Object> payload, String key) {

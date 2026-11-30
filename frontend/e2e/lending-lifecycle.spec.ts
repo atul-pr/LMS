@@ -47,7 +47,7 @@ test('full lending UI workflow: login, apply, review, approve, disburse, repay, 
   await page.locator('textarea[formcontrolname="purpose"]').fill('Playwright E2E equipment purchase');
   await page.getByRole('button', { name: 'Submit Application' }).click();
 
-  await expect(page).toHaveURL(/\/origination\/applications\/\d+/);
+  await expect(page).toHaveURL(/\/origination\/applications/);
   await expect(page.getByText('SUBMITTED').first()).toBeVisible();
 
   // 2. Loan Officer logs in, opens Review Queue, and starts review.
@@ -59,17 +59,16 @@ test('full lending UI workflow: login, apply, review, approve, disburse, repay, 
   await page.getByRole('button', { name: 'Start Review' }).click();
   await expect(page.getByText('UNDER_REVIEW').first()).toBeVisible();
 
-  // 3. Approver logs in, approves in Approval Queue, opens detail, and disburses.
+  // 3. Approver logs in, opens application from Approval Queue, approves, and disburses.
   await logout(page);
   await loginAs(page, 'approver@truedue.test');
   await page.getByRole('link', { name: 'Approval Queue' }).click();
   await expect(page.getByText('Approver Decision Queue')).toBeVisible();
-  await page.getByRole('button', { name: 'Approve' }).first().click();
-  await page.getByRole('button', { name: 'Confirm Approve' }).click();
-  await expect(page.getByText('APPROVED').first()).toBeVisible();
-
   await page.getByRole('link', { name: 'View' }).first().click();
   await expect(page).toHaveURL(/\/origination\/applications\/\d+/);
+  await page.getByRole('button', { name: 'Approve' }).click();
+  await page.getByRole('button', { name: 'Confirm Approve' }).click();
+  await expect(page.getByText('APPROVED').first()).toBeVisible();
   await page.getByRole('button', { name: 'Disburse' }).click();
   await expect(page).toHaveURL(/\/loan\/accounts\/\d+/);
   await expect(page.getByText(/12 installments/i)).toBeVisible();

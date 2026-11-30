@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.truedue.lms.auth.security.AuthPrincipal;
 import com.truedue.lms.common.exception.ApiError;
 import com.truedue.lms.common.ratelimit.InMemoryRateLimiterService.RateLimitDecision;
+import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -12,7 +13,6 @@ import java.io.IOException;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.regex.Pattern;
-import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
@@ -24,7 +24,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /**
  * Enforces in-memory Bucket4j rate limits on login and repayment submission endpoints.
  */
-@RequiredArgsConstructor
 public class RateLimitingFilter extends OncePerRequestFilter {
 
     private static final String LOGIN_PATH = "/api/auth/login";
@@ -36,6 +35,30 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private final RateLimitProperties properties;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final MeterRegistry meterRegistry;
+
+    public RateLimitingFilter(
+            InMemoryRateLimiterService rateLimiterService,
+            RateLimitProperties properties,
+            ObjectMapper objectMapper,
+            Clock clock
+    ) {
+        this(rateLimiterService, properties, objectMapper, clock, null);
+    }
+
+    public RateLimitingFilter(
+            InMemoryRateLimiterService rateLimiterService,
+            RateLimitProperties properties,
+            ObjectMapper objectMapper,
+            Clock clock,
+            MeterRegistry meterRegistry
+    ) {
+        this.rateLimiterService = rateLimiterService;
+        this.properties = properties;
+        this.objectMapper = objectMapper;
+        this.clock = clock;
+        this.meterRegistry = meterRegistry;
+    }
 
     @Override
     protected void doFilterInternal(
@@ -61,7 +84,7 @@ public class RateLimitingFilter extends OncePerRequestFilter {
             return;
         }
 
-        writeTooManyRequests(request, response, decision.retryAfterSeconds());
+        writeTooManyRequests(request, response, path, decision.retryAfterSeconds());
     }
 
     private RateLimitDecision evaluateLimit(HttpServletRequest request, String path) {
@@ -114,8 +137,13 @@ public class RateLimitingFilter extends OncePerRequestFilter {
     private void writeTooManyRequests(
             HttpServletRequest request,
             HttpServletResponse response,
+            String path,
             long retryAfterSeconds
     ) throws IOException {
+        if (meterRegistry != null) {
+            String endpointGroup = REPAYMENT_PATH_PATTERN.matcher(path).matches() ? "repayment" : "auth";
+            meterRegistry.counter("truedue.rate_limit.rejected.total", "endpoint", endpointGroup).increment();
+        }
         response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
         response.setHeader(HttpHeaders.RETRY_AFTER, String.valueOf(retryAfterSeconds));
         response.setContentType(MediaType.APPLICATION_JSON_VALUE);

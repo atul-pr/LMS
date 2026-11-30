@@ -19,11 +19,13 @@ import com.truedue.lms.auth.service.JwtService.IssuedAccessToken;
 import com.truedue.lms.auth.service.RefreshTokenService.IssuedRefreshToken;
 import com.truedue.lms.auth.service.RefreshTokenService.RotatedRefreshToken;
 import com.truedue.lms.common.exception.ConflictException;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -41,6 +43,12 @@ public class AuthService {
     private final RefreshTokenService refreshTokenService;
     private final LockoutProperties lockoutProperties;
     private final Clock clock;
+    private MeterRegistry meterRegistry;
+
+    @Autowired(required = false)
+    public void setMeterRegistry(MeterRegistry meterRegistry) {
+        this.meterRegistry = meterRegistry;
+    }
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -90,6 +98,7 @@ public class AuthService {
         }
 
         if (user.isCurrentlyLocked(now)) {
+            recordLockoutMetric("already_locked");
             throw new AccountLockedException("Account is temporarily locked due to failed login attempts");
         }
 
@@ -103,6 +112,7 @@ public class AuthService {
             );
             userRepository.save(user);
             if (lockedNow) {
+                recordLockoutMetric("threshold_exceeded");
                 throw new AccountLockedException("Account locked after too many failed login attempts");
             }
             throw new BadCredentialsException("Invalid email or password");
@@ -169,5 +179,11 @@ public class AuthService {
                 roles,
                 user.getCreatedAt()
         );
+    }
+
+    private void recordLockoutMetric(String reason) {
+        if (meterRegistry != null) {
+            meterRegistry.counter("truedue.auth.lockouts.total", "reason", reason).increment();
+        }
     }
 }

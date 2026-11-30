@@ -348,6 +348,21 @@ abstract class AbstractFullLendingFlowIntegrationTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + approverToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalElements").value(org.hamcrest.Matchers.greaterThan(0)));
+
+        // 9. Verify ADMIN-only Prometheus scrape endpoint & custom Micrometer repayment timer.
+        User adminUser = createUser("it.admin@truedue.test", "Admin User", rawPassword, RoleName.ADMIN);
+        String adminToken = loginAndExtractToken(adminUser.getEmail(), rawPassword);
+
+        mockMvc.perform(get("/actuator/prometheus")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isForbidden());
+
+        MvcResult prometheusResult = mockMvc.perform(get("/actuator/prometheus")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertThat(prometheusResult.getResponse().getContentAsString())
+                .contains("truedue_repayment_duration_seconds");
     }
 
     private void assertBalanced(List<LedgerEntry> entries, BigDecimal expectedTotal) {

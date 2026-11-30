@@ -1,7 +1,9 @@
 package com.truedue.lms.common.ratelimit;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -22,9 +24,16 @@ public class RateLimitConfig {
             InMemoryRateLimiterService rateLimiterService,
             RateLimitProperties properties,
             ObjectMapper objectMapper,
-            Clock clock
+            Clock clock,
+            ObjectProvider<MeterRegistry> meterRegistryProvider
     ) {
-        return new RateLimitingFilter(rateLimiterService, properties, objectMapper, clock);
+        return new RateLimitingFilter(
+                rateLimiterService,
+                properties,
+                objectMapper,
+                clock,
+                meterRegistryProvider.getIfAvailable()
+        );
     }
 
     @Bean

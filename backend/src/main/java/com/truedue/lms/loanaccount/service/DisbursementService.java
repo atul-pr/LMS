@@ -2,6 +2,9 @@ package com.truedue.lms.loanaccount.service;
 
 import com.truedue.lms.auth.security.AuthPrincipal;
 import com.truedue.lms.common.exception.ConflictException;
+import com.truedue.lms.common.outbox.NotificationOutboxEventHandler;
+import com.truedue.lms.common.outbox.OutboxService;
+import com.truedue.lms.customer.service.CustomerQueryService;
 import com.truedue.lms.ledger.entity.LedgerAccount;
 import com.truedue.lms.ledger.entity.LedgerEntryType;
 import com.truedue.lms.ledger.repository.LedgerAccountRepository;
@@ -21,9 +24,11 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,7 +36,6 @@ import org.springframework.transaction.annotation.Transactional;
  * Atomically disburses an approved loan application into a serviced loan account, EMI schedule, and ledger posting.
  */
 @Service
-@RequiredArgsConstructor
 public class DisbursementService {
 
     static final String LOAN_RECEIVABLE_CODE = "LOAN_RECEIVABLE";
@@ -44,6 +48,32 @@ public class DisbursementService {
     private final LedgerAccountRepository ledgerAccountRepository;
     private final LedgerService ledgerService;
     private final Clock clock;
+    private OutboxService outboxService;
+    private CustomerQueryService customerQueryService;
+
+    public DisbursementService(
+            LoanApplicationService loanApplicationService,
+            LoanAccountRepository loanAccountRepository,
+            EmiInstallmentRepository emiInstallmentRepository,
+            ScheduleGenerator scheduleGenerator,
+            LedgerAccountRepository ledgerAccountRepository,
+            LedgerService ledgerService,
+            Clock clock
+    ) {
+        this.loanApplicationService = loanApplicationService;
+        this.loanAccountRepository = loanAccountRepository;
+        this.emiInstallmentRepository = emiInstallmentRepository;
+        this.scheduleGenerator = scheduleGenerator;
+        this.ledgerAccountRepository = ledgerAccountRepository;
+        this.ledgerService = ledgerService;
+        this.clock = clock;
+    }
+
+    @Autowired(required = false)
+    public void setNotificationDependencies(OutboxService outboxService, CustomerQueryService customerQueryService) {
+        this.outboxService = outboxService;
+        this.customerQueryService = customerQueryService;
+    }
 
     @Transactional
     public LoanAccountResponse disburse(Long applicationId, AuthPrincipal principal) {
@@ -106,6 +136,33 @@ public class DisbursementService {
                         new Line(cash, LedgerEntryType.CREDIT, app.principalAmount())
                 )
         );
+
+        if (outboxService != null) {
+            Map<String, Object> disbursedPayload = new LinkedHashMap<>();
+            disbursedPayload.put("loanAccountId", savedAccount.getId());
+            disbursedPayload.put("accountNumber", savedAccount.getAccountNumber());
+            disbursedPayload.put("applicationId", savedAccount.getApplicationId());
+            disbursedPayload.put("customerId", savedAccount.getCustomerId());
+            disbursedPayload.put("principalAmount", savedAccount.getPrincipalAmount());
+            disbursedPayload.put("tenureMonths", savedAccount.getTenureMonths());
+            disbursedPayload.put("firstDueDate", firstDueDate.toString());
+            disbursedPayload.put("disbursedAt", now.toString());
+            if (customerQueryService != null) {
+                customerQueryService.findById(savedAccount.getCustomerId()).ifPresent(customer -> {
+                    if (customer.email() != null && !customer.email().isBlank()) {
+                        disbursedPayload.put("customerEmail", customer.email());
+                    }
+                    if (customer.fullName() != null && !customer.fullName().isBlank()) {
+                        disbursedPayload.put("customerName", customer.fullName());
+                    }
+                });
+            }
+            outboxService.enqueue(
+                    NotificationOutboxEventHandler.EVENT_LOAN_DISBURSED,
+                    savedAccount.getId(),
+                    disbursedPayload
+            );
+        }
 
         return LoanAccountResponse.from(savedAccount);
     }

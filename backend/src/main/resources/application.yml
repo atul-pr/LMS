@@ -18,6 +18,15 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+  mail:
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
+    properties:
+      mail:
+        smtp:
+          auth: false
+          starttls:
+            enable: false
 
 server:
   port: ${SERVER_PORT:8080}
@@ -26,7 +35,10 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
   endpoint:
     health:
       show-details: when_authorized
@@ -54,6 +66,10 @@ truedue:
     publish-fixed-delay-ms: ${OUTBOX_PUBLISH_DELAY_MS:5000}
     batch-size: ${OUTBOX_BATCH_SIZE:20}
     max-retries: ${OUTBOX_MAX_RETRIES:5}
+  notifications:
+    email-enabled: ${MAIL_ENABLED:false}
+    from-address: ${MAIL_FROM:no-reply@truedue.local}
+    fallback-to-address: ${MAIL_FALLBACK_TO:}
   cache:
     product-ttl: ${CACHE_PRODUCT_TTL:PT10M}
     product-max-size: ${CACHE_PRODUCT_MAX_SIZE:200}

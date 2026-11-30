@@ -39,6 +39,8 @@ import com.truedue.lms.loanaccount.repository.EmiInstallmentRepository;
 import com.truedue.lms.loanaccount.repository.IdempotencyRecordRepository;
 import com.truedue.lms.loanaccount.repository.LoanAccountRepository;
 import com.truedue.lms.loanaccount.repository.RepaymentRepository;
+import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.Timer;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
@@ -51,6 +53,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HexFormat;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -96,6 +99,12 @@ public class RepaymentService {
     private final ScheduleGenerator scheduleGenerator;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private MeterRegistry meterRegistry;
+
+    @Autowired(required = false)
+    public void setMeterRegistry(MeterRegistry meterRegistry) {
+        this.meterRegistry = meterRegistry;
+    }
 
     @Autowired
     public RepaymentService(
@@ -168,10 +177,31 @@ public class RepaymentService {
             CreateRepaymentRequest request,
             AuthPrincipal principal
     ) {
+        RepaymentMode mode = resolveMode(request);
+        Timer.Sample sample = meterRegistry != null ? Timer.start(meterRegistry) : null;
+        String outcome = "success";
+        try {
+            return executeRecordRepayment(loanAccountId, idempotencyKey, request, principal, mode);
+        } catch (RuntimeException ex) {
+            outcome = "error";
+            throw ex;
+        } finally {
+            if (sample != null && meterRegistry != null) {
+                sample.stop(meterRegistry.timer("truedue.repayment.duration", "mode", mode.name(), "outcome", outcome));
+            }
+        }
+    }
+
+    private RepaymentResult executeRecordRepayment(
+            Long loanAccountId,
+            String idempotencyKey,
+            CreateRepaymentRequest request,
+            AuthPrincipal principal,
+            RepaymentMode mode
+    ) {
         String normalizedKey = validateIdempotencyKey(idempotencyKey);
         BigDecimal normalizedAmount = normalizeAmount(request);
         PaymentMethod paymentMethod = resolvePaymentMethod(request);
-        RepaymentMode mode = resolveMode(request);
         String requestPath = "/api/loan-accounts/" + loanAccountId + "/repayments";
         String requestHash = hashRequest(normalizedAmount, paymentMethod, mode);
 
@@ -256,10 +286,19 @@ public class RepaymentService {
                 oldSnapshot,
                 newSnapshot
         );
+        Map<String, Object> outboxPayload = new LinkedHashMap<>(newSnapshot);
+        customerQueryService.findById(savedAccount.getCustomerId()).ifPresent(customer -> {
+            if (customer.email() != null && !customer.email().isBlank()) {
+                outboxPayload.put("customerEmail", customer.email());
+            }
+            if (customer.fullName() != null && !customer.fullName().isBlank()) {
+                outboxPayload.put("customerName", customer.fullName());
+            }
+        });
         outboxService.enqueue(
                 NotificationOutboxEventHandler.EVENT_REPAYMENT_RECEIVED,
                 savedAccount.getId(),
-                newSnapshot
+                outboxPayload
         );
 
         RepaymentResponse response = RepaymentResponse.from(

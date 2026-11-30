@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: TrueDue Dashboards
+    orgId: 1
+    folder: TrueDue LMS
+    type: file
+    disableDeletion: false
+    editable: true
+    options:
+      path: /etc/grafana/provisioning/dashboards

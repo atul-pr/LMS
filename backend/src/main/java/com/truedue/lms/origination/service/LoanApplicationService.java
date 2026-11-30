@@ -196,17 +196,25 @@ public class LoanApplicationService {
         application.markApproved(principal.userId(), decidedAt);
         LoanApplication saved = loanApplicationRepository.save(application);
         auditService.record(AUDIT_ENTITY_TYPE, saved.getId(), "APPROVE", previousStatus.name(), saved.getStatus().name());
+        java.util.Map<String, Object> approvedPayload = new java.util.LinkedHashMap<>();
+        approvedPayload.put("applicationId", saved.getId());
+        approvedPayload.put("applicationNumber", saved.getApplicationNumber());
+        approvedPayload.put("customerId", saved.getCustomerId());
+        approvedPayload.put("approvedByUserId", principal.userId());
+        approvedPayload.put("requestedAmount", saved.getRequestedAmount());
+        approvedPayload.put("decidedAt", decidedAt.toString());
+        customerQueryService.findById(saved.getCustomerId()).ifPresent(customer -> {
+            if (customer.email() != null && !customer.email().isBlank()) {
+                approvedPayload.put("customerEmail", customer.email());
+            }
+            if (customer.fullName() != null && !customer.fullName().isBlank()) {
+                approvedPayload.put("customerName", customer.fullName());
+            }
+        });
         outboxService.enqueue(
                 NotificationOutboxEventHandler.EVENT_LOAN_APPROVED,
                 saved.getId(),
-                java.util.Map.of(
-                        "applicationId", saved.getId(),
-                        "applicationNumber", saved.getApplicationNumber(),
-                        "customerId", saved.getCustomerId(),
-                        "approvedByUserId", principal.userId(),
-                        "requestedAmount", saved.getRequestedAmount(),
-                        "decidedAt", decidedAt.toString()
-                )
+                approvedPayload
         );
         return toResponse(saved);
     }

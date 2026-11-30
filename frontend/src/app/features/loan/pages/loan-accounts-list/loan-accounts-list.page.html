@@ -1,19 +1,44 @@
-<section class="accounts-page">
-  <div class="accounts-header">
+<section class="crm-page accounts-page">
+  <div class="crm-page-header">
     <div>
       <h2>Loan Accounts</h2>
-      <p class="accounts-subtitle">Keyset cursor-paginated servicing accounts</p>
+      <p class="crm-page-subtitle">Keyset cursor-paginated servicing portfolio &amp; delinquency status</p>
     </div>
 
-    <mat-form-field appearance="outline" class="status-filter">
-      <mat-label>Status</mat-label>
-      <mat-select [value]="statusFilter()" (valueChange)="onStatusChange($event)">
-        <mat-option [value]="null">All</mat-option>
-        @for (status of statuses; track status) {
-          <mat-option [value]="status">{{ status }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
+    <div class="crm-header-actions">
+      <mat-form-field appearance="outline" class="status-filter" subscriptSizing="dynamic">
+        <mat-label>Status</mat-label>
+        <mat-select [value]="statusFilter()" (valueChange)="onStatusChange($event)">
+          <mat-option [value]="null">All</mat-option>
+          @for (status of statuses; track status) {
+            <mat-option [value]="status">{{ status }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+  </div>
+
+  <div class="crm-kpi-strip">
+    <div class="crm-kpi-card">
+      <span class="crm-kpi-label">Loaded Accounts</span>
+      <strong class="crm-kpi-value">{{ accounts().length }}</strong>
+      <span class="crm-kpi-meta">Cursor batch size: 20</span>
+    </div>
+    <div class="crm-kpi-card">
+      <span class="crm-kpi-label">Disbursed Volume</span>
+      <strong class="crm-kpi-value">{{ totalDisbursed() | number: '1.2-2' }}</strong>
+      <span class="crm-kpi-meta">Loaded portfolio</span>
+    </div>
+    <div class="crm-kpi-card">
+      <span class="crm-kpi-label">Principal O/S</span>
+      <strong class="crm-kpi-value">{{ totalPrincipalOutstanding() | number: '1.2-2' }}</strong>
+      <span class="crm-kpi-meta">Remaining principal</span>
+    </div>
+    <div class="crm-kpi-card">
+      <span class="crm-kpi-label">Delinquent</span>
+      <strong class="crm-kpi-value">{{ delinquentCount() }}</strong>
+      <span class="crm-kpi-meta">Past-due accounts</span>
+    </div>
   </div>
 
   <mat-card appearance="outlined">
@@ -27,27 +52,33 @@
       <table mat-table [dataSource]="accounts()" [trackBy]="trackByAccount">
         <ng-container matColumnDef="accountNumber">
           <th mat-header-cell *matHeaderCellDef>Account #</th>
-          <td mat-cell *matCellDef="let acc">{{ acc.accountNumber }}</td>
+          <td mat-cell *matCellDef="let acc">
+            <a class="crm-mono table-id-link" [routerLink]="['/loan/accounts', acc.id]">
+              {{ acc.accountNumber }}
+            </a>
+          </td>
         </ng-container>
 
         <ng-container matColumnDef="principalAmount">
-          <th mat-header-cell *matHeaderCellDef>Disbursed</th>
-          <td mat-cell *matCellDef="let acc">{{ acc.principalAmount | number: '1.2-2' }}</td>
+          <th mat-header-cell *matHeaderCellDef class="crm-num">Disbursed</th>
+          <td mat-cell *matCellDef="let acc" class="crm-num">{{ acc.principalAmount | number: '1.2-2' }}</td>
         </ng-container>
 
         <ng-container matColumnDef="outstandingPrincipal">
-          <th mat-header-cell *matHeaderCellDef>Principal O/S</th>
-          <td mat-cell *matCellDef="let acc">{{ acc.outstandingPrincipal | number: '1.2-2' }}</td>
+          <th mat-header-cell *matHeaderCellDef class="crm-num">Principal O/S</th>
+          <td mat-cell *matCellDef="let acc" class="crm-num">
+            <strong>{{ acc.outstandingPrincipal | number: '1.2-2' }}</strong>
+          </td>
         </ng-container>
 
         <ng-container matColumnDef="outstandingInterest">
-          <th mat-header-cell *matHeaderCellDef>Interest O/S</th>
-          <td mat-cell *matCellDef="let acc">{{ acc.outstandingInterest | number: '1.2-2' }}</td>
+          <th mat-header-cell *matHeaderCellDef class="crm-num">Interest O/S</th>
+          <td mat-cell *matCellDef="let acc" class="crm-num">{{ acc.outstandingInterest | number: '1.2-2' }}</td>
         </ng-container>
 
         <ng-container matColumnDef="dpd">
-          <th mat-header-cell *matHeaderCellDef>DPD</th>
-          <td mat-cell *matCellDef="let acc">{{ acc.dpd }}</td>
+          <th mat-header-cell *matHeaderCellDef class="crm-num">DPD</th>
+          <td mat-cell *matCellDef="let acc" class="crm-num">{{ acc.dpd }}</td>
         </ng-container>
 
         <ng-container matColumnDef="nextDueDate">
@@ -60,9 +91,7 @@
         <ng-container matColumnDef="status">
           <th mat-header-cell *matHeaderCellDef>Status</th>
           <td mat-cell *matCellDef="let acc">
-            <mat-chip-set>
-              <mat-chip>{{ acc.status }}</mat-chip>
-            </mat-chip-set>
+            <span [class]="statusPillClass(acc.status)">{{ acc.status }}</span>
           </td>
         </ng-container>
 

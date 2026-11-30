@@ -1,6 +1,6 @@
 import { ScrollingModule } from '@angular/cdk/scrolling';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -73,6 +73,22 @@ export class MyApplicationsPageComponent implements OnInit {
   protected readonly selectedApplication = signal<LoanApplication | null>(null);
   protected readonly historyEntries = signal<AuditLogEntry[]>([]);
   protected readonly loadingHistory = signal(false);
+
+  protected readonly pageVolume = computed(() =>
+    this.applications().reduce((sum, item) => sum + item.requestedAmount, 0)
+  );
+  protected readonly inFlightCount = computed(
+    () =>
+      this.applications().filter(
+        (item) => item.status === 'SUBMITTED' || item.status === 'UNDER_REVIEW'
+      ).length
+  );
+  protected readonly approvedOrDisbursedCount = computed(
+    () =>
+      this.applications().filter(
+        (item) => item.status === 'APPROVED' || item.status === 'DISBURSED'
+      ).length
+  );
 
   ngOnInit(): void {
     this.loadApplications();

@@ -13,22 +13,28 @@ import { LoanStatus } from '../../models/loan-application.model';
   `,
   styles: `
     .status-chip--draft {
-      --mat-chip-elevated-container-color: #e3f2fd;
+      --mat-chip-elevated-container-color: #e0f2fe;
+      --mat-chip-label-text-color: #075985;
     }
     .status-chip--submitted {
-      --mat-chip-elevated-container-color: #fff3e0;
+      --mat-chip-elevated-container-color: #fef3c7;
+      --mat-chip-label-text-color: #92400e;
     }
     .status-chip--under_review {
-      --mat-chip-elevated-container-color: #ede7f6;
+      --mat-chip-elevated-container-color: #ede9fe;
+      --mat-chip-label-text-color: #5b21b6;
     }
     .status-chip--approved {
-      --mat-chip-elevated-container-color: #e8f5e9;
+      --mat-chip-elevated-container-color: #dcfce7;
+      --mat-chip-label-text-color: #166534;
     }
     .status-chip--rejected {
-      --mat-chip-elevated-container-color: #ffebee;
+      --mat-chip-elevated-container-color: #fee2e2;
+      --mat-chip-label-text-color: #991b1b;
     }
     .status-chip--disbursed {
-      --mat-chip-elevated-container-color: #e0f2f1;
+      --mat-chip-elevated-container-color: #ccfbf1;
+      --mat-chip-label-text-color: #115e59;
     }
   `,
 })

@@ -22,11 +22,21 @@
 }
 
 .status-filter {
-  width: 180px;
+  width: 190px;
 }
 
 .table-wrapper {
   overflow-x: auto;
+}
+
+.table-id-link {
+  color: var(--crm-accent-strong);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.table-id-link:hover {
+  text-decoration: underline;
 }
 
 table {

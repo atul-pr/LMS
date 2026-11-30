@@ -1,50 +1,81 @@
-<section class="login-page">
-  <mat-card class="login-card" appearance="outlined">
-    <mat-card-header>
-      <mat-card-title>TrueDue</mat-card-title>
-      <mat-card-subtitle>Sign in to your account</mat-card-subtitle>
-    </mat-card-header>
-
-    <mat-card-content>
-      @if (errorMessage(); as error) {
-        <div class="login-error" role="alert">{{ error }}</div>
-      }
-
-      <form [formGroup]="form" (ngSubmit)="submit()" class="login-form">
-        <mat-form-field appearance="outline">
-          <mat-label>Email</mat-label>
-          <input matInput type="email" formControlName="email" autocomplete="email" />
-          @if (form.controls.email.hasError('required') && form.controls.email.touched) {
-            <mat-error>Email is required</mat-error>
-          } @else if (form.controls.email.hasError('email') && form.controls.email.touched) {
-            <mat-error>Enter a valid email address</mat-error>
-          }
-        </mat-form-field>
-
-        <mat-form-field appearance="outline">
-          <mat-label>Password</mat-label>
-          <input matInput type="password" formControlName="password" autocomplete="current-password" />
-          @if (form.controls.password.hasError('required') && form.controls.password.touched) {
-            <mat-error>Password is required</mat-error>
-          } @else if (form.controls.password.hasError('minlength') && form.controls.password.touched) {
-            <mat-error>Password must be at least 8 characters</mat-error>
-          }
-        </mat-form-field>
-
-        <button mat-flat-button color="primary" type="submit" [disabled]="loading()" class="login-submit">
-          @if (loading()) {
-            <mat-spinner diameter="20" />
-            <span>Signing in...</span>
-          } @else {
-            <span>Sign in</span>
-          }
-        </button>
-      </form>
-
-      <div class="login-footer">
-        <span>New borrower?</span>
-        <a mat-button routerLink="/auth/register">Create customer account</a>
+<section class="auth-shell login-page">
+  <aside class="auth-showcase">
+    <div class="auth-brand">
+      <span class="auth-brand__mark">TD</span>
+      <div>
+        <strong>TrueDue</strong>
+        <span>Digital Lending CRM</span>
       </div>
-    </mat-card-content>
-  </mat-card>
+    </div>
+
+    <div class="auth-hero">
+      <h1>Origination, servicing, and ledger clarity in one workspace.</h1>
+      <p>
+        Manage borrower KYC, automated underwriting decisions, EMI schedules, and double-entry trial
+        balances with full audit traceability.
+      </p>
+    </div>
+
+    <div class="auth-highlights">
+      <div class="auth-highlight-card">
+        <strong>Double-Entry Accounting</strong>
+        <span>Partitioned ledger postings with real-time Trial Balance verification.</span>
+      </div>
+      <div class="auth-highlight-card">
+        <strong>End-to-End Servicing</strong>
+        <span>Foreclosure quotes, re-amortization, penal accrual, and PDF statements.</span>
+      </div>
+    </div>
+  </aside>
+
+  <div class="auth-panel">
+    <mat-card class="login-card" appearance="outlined">
+      <mat-card-header>
+        <mat-card-title>TrueDue</mat-card-title>
+        <mat-card-subtitle>Sign in to your account</mat-card-subtitle>
+      </mat-card-header>
+
+      <mat-card-content>
+        @if (errorMessage(); as error) {
+          <div class="login-error" role="alert">{{ error }}</div>
+        }
+
+        <form [formGroup]="form" (ngSubmit)="submit()" class="login-form">
+          <mat-form-field appearance="outline">
+            <mat-label>Email</mat-label>
+            <input matInput type="email" formControlName="email" autocomplete="email" />
+            @if (form.controls.email.hasError('required') && form.controls.email.touched) {
+              <mat-error>Email is required</mat-error>
+            } @else if (form.controls.email.hasError('email') && form.controls.email.touched) {
+              <mat-error>Enter a valid email address</mat-error>
+            }
+          </mat-form-field>
+
+          <mat-form-field appearance="outline">
+            <mat-label>Password</mat-label>
+            <input matInput type="password" formControlName="password" autocomplete="current-password" />
+            @if (form.controls.password.hasError('required') && form.controls.password.touched) {
+              <mat-error>Password is required</mat-error>
+            } @else if (form.controls.password.hasError('minlength') && form.controls.password.touched) {
+              <mat-error>Password must be at least 8 characters</mat-error>
+            }
+          </mat-form-field>
+
+          <button mat-flat-button color="primary" type="submit" [disabled]="loading()" class="login-submit">
+            @if (loading()) {
+              <mat-spinner diameter="20" />
+              <span>Signing in...</span>
+            } @else {
+              <span>Sign in</span>
+            }
+          </button>
+        </form>
+
+        <div class="login-footer">
+          <span>New borrower?</span>
+          <a mat-button routerLink="/auth/register">Create customer account</a>
+        </div>
+      </mat-card-content>
+    </mat-card>
+  </div>
 </section>

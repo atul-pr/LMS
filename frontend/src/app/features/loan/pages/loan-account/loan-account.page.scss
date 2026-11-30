@@ -1,12 +1,12 @@
-.loan-account-page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
-.loan-nav {
+.loan-title-group {
   display: flex;
   align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.back-link {
+  height: 36px;
 }
 
 .loan-loading {
@@ -15,73 +15,80 @@
   padding: 40px 0;
 }
 
-.summary-header {
+.repayment-form {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px;
+  padding-top: 10px;
+}
+
+.repayment-form button,
+.writeoff-form button {
+  margin-top: 6px;
+  height: 44px;
+}
+
+.writeoff-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+}
+
+.writeoff-reason {
+  width: 100%;
+}
+
+.writeoff-card {
+  border-color: #fecaca !important;
+}
+
+.quote-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #bfdbfe;
+  background-color: #eff6ff;
+  display: flex;
   flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 12px;
+  align-items: center;
+  font-size: 0.88rem;
+}
+
+.idempotency-hint,
+.closed-notice {
+  margin: 10px 0 0;
+  font-size: 0.86rem;
+  color: var(--crm-text-secondary);
 }
 
 .repayment-receipt {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
-  margin: 8px 0 0;
-  font-size: 0.9rem;
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background-color: #f0fdf4;
+  border: 1px solid #bbf7d0;
+  font-size: 0.88rem;
 }
 
-.summary-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px;
-}
-
-.repayment-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 16px;
-  padding-top: 8px;
-}
-
-.repayment-form button,
-.writeoff-form button {
-  margin-top: 8px;
-  height: 44px;
-}
-
-.writeoff-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: 16px;
-  padding-top: 8px;
-}
-
-.writeoff-reason {
-  flex: 1 1 320px;
-}
-
-.quote-box {
+.rail-kv {
   margin-top: 12px;
-  padding: 12px;
-  border-radius: 6px;
-  background-color: rgba(25, 118, 210, 0.08);
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-  align-items: center;
-  font-size: 0.9rem;
 }
 
-.idempotency-hint,
-.repayment-receipt,
-.closed-notice {
-  margin: 8px 0 0;
-  font-size: 0.9rem;
+.rail-link {
+  color: var(--crm-accent-strong);
+  text-decoration: none;
+}
+
+.rail-link:hover {
+  text-decoration: underline;
 }
 
 .table-wrapper {
@@ -107,8 +114,11 @@
 .emi-virtual-header {
   height: 44px;
   font-weight: 600;
-  font-size: 0.875rem;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.12);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--crm-text-muted);
+  border-bottom: 1px solid var(--crm-border);
 }
 
 .emi-virtual-viewport {
@@ -117,5 +127,5 @@
 
 .emi-virtual-row {
   height: 52px;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+  border-bottom: 1px solid #f1f5f9;
 }

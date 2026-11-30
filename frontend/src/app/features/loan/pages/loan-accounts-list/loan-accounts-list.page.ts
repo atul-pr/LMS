@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
@@ -59,6 +59,29 @@ export class LoanAccountsListPageComponent implements OnInit {
   protected readonly statusFilter = signal<LoanAccountStatus | null>(null);
   protected readonly loading = signal(false);
   protected readonly loadingMore = signal(false);
+
+  protected readonly totalDisbursed = computed(() =>
+    this.accounts().reduce((sum, acc) => sum + acc.principalAmount, 0)
+  );
+  protected readonly totalPrincipalOutstanding = computed(() =>
+    this.accounts().reduce((sum, acc) => sum + acc.outstandingPrincipal, 0)
+  );
+  protected readonly delinquentCount = computed(
+    () => this.accounts().filter((acc) => acc.status === 'DELINQUENT').length
+  );
+
+  protected statusPillClass(status: LoanAccountStatus): string {
+    switch (status) {
+      case 'ACTIVE':
+        return 'crm-pill crm-pill--success';
+      case 'DELINQUENT':
+        return 'crm-pill crm-pill--danger';
+      case 'CLOSED':
+        return 'crm-pill crm-pill--neutral';
+      case 'WRITTEN_OFF':
+        return 'crm-pill crm-pill--warn';
+    }
+  }
 
   ngOnInit(): void {
     this.loadFirstPage();

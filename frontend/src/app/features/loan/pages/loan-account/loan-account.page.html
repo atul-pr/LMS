@@ -1,22 +1,29 @@
-<section class="loan-account-page">
-  <div class="loan-nav">
-    <a mat-button [routerLink]="backRoute()">&larr; Home</a>
-  </div>
-
-  @if (loading()) {
-    <div class="loan-loading">
-      <mat-spinner diameter="32" />
-    </div>
-  } @else if (account(); as current) {
-    <mat-card appearance="outlined">
-      <mat-card-header class="summary-header">
+<section class="crm-page loan-account-page">
+  <div class="crm-page-header">
+    <div class="loan-title-group">
+      <a mat-stroked-button [routerLink]="backRoute()" class="back-link">&larr; Home</a>
+      @if (account(); as current) {
         <div>
-          <mat-card-title>{{ current.accountNumber }}</mat-card-title>
-          <mat-card-subtitle>
-            Application #{{ current.applicationId }} &bull; Status: {{ current.status }} &bull; DPD:
-            {{ current.dpd }}
-          </mat-card-subtitle>
+          <h2 class="crm-mono">{{ current.accountNumber }}</h2>
+          <p class="crm-page-subtitle">
+            Application #{{ current.applicationId }} &bull; Classification: {{ current.classification }}
+            &bull; DPD: {{ current.dpd }}
+          </p>
         </div>
+      }
+    </div>
+
+    @if (account(); as current) {
+      <div class="crm-header-actions">
+        <span
+          class="crm-pill"
+          [class.crm-pill--success]="current.status === 'ACTIVE'"
+          [class.crm-pill--danger]="current.status === 'DELINQUENT'"
+          [class.crm-pill--warn]="current.status === 'WRITTEN_OFF'"
+          [class.crm-pill--neutral]="current.status === 'CLOSED'"
+        >
+          {{ current.status }}
+        </span>
         <button
           mat-stroked-button
           type="button"
@@ -26,325 +33,381 @@
         >
           {{ downloadingStatement() ? 'Generating Statement...' : 'Download Statement' }}
         </button>
-      </mat-card-header>
-
-      <mat-card-content class="summary-grid">
-        <div><strong>Principal Disbursed:</strong> {{ current.principalAmount | number: '1.2-2' }}</div>
-        <div><strong>Interest Rate:</strong> {{ current.interestRate }}% p.a.</div>
-        <div><strong>Tenure:</strong> {{ current.tenureMonths }} months</div>
-        <div>
-          <strong>Outstanding Principal:</strong>
-          {{ current.outstandingPrincipal | number: '1.2-2' }}
-        </div>
-        <div>
-          <strong>Outstanding Interest:</strong>
-          {{ current.outstandingInterest | number: '1.2-2' }}
-        </div>
-        <div>
-          <strong>Accrued Penalty:</strong>
-          {{ (current.accruedPenalty ?? 0) | number: '1.2-2' }}
-        </div>
-        <div><strong>Total Remaining:</strong> {{ totalRemaining() | number: '1.2-2' }}</div>
-        <div>
-          <strong>Next Due Date:</strong>
-          {{ current.nextDueDate ? (current.nextDueDate | date: 'mediumDate') : 'Settled' }}
-        </div>
-        <div><strong>Disbursed At:</strong> {{ current.disbursedAt | date: 'medium' }}</div>
-        @if (current.closedAt) {
-          <div><strong>Closed At:</strong> {{ current.closedAt | date: 'medium' }}</div>
-        }
-        @if (current.writeOffReason) {
-          <div><strong>Write-Off Reason:</strong> {{ current.writeOffReason }}</div>
-        }
-      </mat-card-content>
-    </mat-card>
-
-    <mat-card appearance="outlined">
-      <mat-card-header>
-        <mat-card-title>Make a Repayment</mat-card-title>
-        <mat-card-subtitle>
-          Supports regular EMI payment, part-prepayment re-amortization, and foreclosure payoff.
-        </mat-card-subtitle>
-      </mat-card-header>
-
-      <mat-card-content>
-        @if (canRepay()) {
-          <form class="repayment-form" [formGroup]="repaymentForm" (ngSubmit)="submitRepayment()">
-            <mat-form-field appearance="outline">
-              <mat-label>Repayment Mode</mat-label>
-              <mat-select formControlName="mode" (valueChange)="onRepaymentModeChange($event)">
-                @for (m of repaymentModes; track m.value) {
-                  <mat-option [value]="m.value">{{ m.label }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-
-            <mat-form-field appearance="outline">
-              <mat-label>Amount</mat-label>
-              <input
-                matInput
-                type="number"
-                step="0.01"
-                min="0.01"
-                formControlName="amount"
-                placeholder="0.00"
-              />
-              @if (repaymentForm.controls.amount.hasError('required')) {
-                <mat-error>Amount is required.</mat-error>
-              } @else if (repaymentForm.controls.amount.hasError('min')) {
-                <mat-error>Amount must be greater than zero.</mat-error>
-              }
-            </mat-form-field>
-
-            <mat-form-field appearance="outline">
-              <mat-label>Payment Method</mat-label>
-              <mat-select formControlName="paymentMethod">
-                @for (method of paymentMethods; track method) {
-                  <mat-option [value]="method">{{ method }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
-
-            <button
-              mat-stroked-button
-              type="button"
-              [disabled]="loadingQuote()"
-              (click)="fetchForeclosureQuote(true)"
-            >
-              {{ loadingQuote() ? 'Quoting...' : 'Get Payoff Quote' }}
-            </button>
-
-            <button
-              mat-flat-button
-              color="primary"
-              type="submit"
-              [disabled]="submittingRepayment() || repaymentForm.invalid"
-            >
-              @if (submittingRepayment()) {
-                Processing...
-              } @else if (retryMode()) {
-                Retry Repayment
-              } @else {
-                Submit Repayment
-              }
-            </button>
-          </form>
-
-          @if (foreclosureQuote(); as quote) {
-            <div class="quote-box">
-              <strong>Foreclosure Payoff Quote ({{ quote.quoteDate }}):</strong>
-              <span>Principal: {{ quote.outstandingPrincipal | number: '1.2-2' }}</span>
-              <span>Accrued Interest: {{ quote.accruedInterestDue | number: '1.2-2' }}</span>
-              <span>Penalty: {{ quote.accruedPenaltyDue | number: '1.2-2' }}</span>
-              <strong>Total Payoff: {{ quote.totalPayoffAmount | number: '1.2-2' }}</strong>
-            </div>
-          }
-
-          @if (activeIdempotencyKey(); as key) {
-            <p class="idempotency-hint">Idempotency-Key: {{ key }}</p>
-          }
-
-          @if (lastRepayment(); as latest) {
-            <div class="repayment-receipt">
-              <span>
-                Last posted: {{ latest.paymentReference }} — Total
-                {{ latest.amount | number: '1.2-2' }} (Principal:
-                {{ latest.principalComponent | number: '1.2-2' }}, Interest:
-                {{ latest.interestComponent | number: '1.2-2' }}, Penalty:
-                {{ (latest.penaltyComponent ?? 0) | number: '1.2-2' }})
-              </span>
-              <button
-                mat-stroked-button
-                type="button"
-                [disabled]="downloadingReceiptId() === latest.id"
-                (click)="downloadRepaymentReceipt(latest)"
-              >
-                {{ downloadingReceiptId() === latest.id ? 'Downloading...' : 'Download Receipt' }}
-              </button>
-            </div>
-          }
-        } @else {
-          <p class="closed-notice">
-            This loan account is {{ current.status }}. No further repayments can be posted.
-          </p>
-        }
-      </mat-card-content>
-    </mat-card>
-
-    @if (canWriteOff()) {
-      <mat-card appearance="outlined">
-        <mat-card-header>
-          <mat-card-title>Admin Write-Off (NPA)</mat-card-title>
-          <mat-card-subtitle>
-            Write off this delinquent NPA loan account and post balanced expense ledger entries.
-          </mat-card-subtitle>
-        </mat-card-header>
-        <mat-card-content>
-          <form class="writeoff-form" [formGroup]="writeOffForm" (ngSubmit)="submitWriteOff()">
-            <mat-form-field appearance="outline" class="writeoff-reason">
-              <mat-label>Write-Off Reason</mat-label>
-              <input matInput formControlName="reason" placeholder="Unrecoverable NPA > 90 DPD" />
-            </mat-form-field>
-            <button
-              mat-flat-button
-              color="warn"
-              type="submit"
-              [disabled]="writingOff() || writeOffForm.invalid"
-            >
-              {{ writingOff() ? 'Writing Off...' : 'Write Off Account' }}
-            </button>
-          </form>
-        </mat-card-content>
-      </mat-card>
+      </div>
     }
+  </div>
 
-    <mat-card appearance="outlined">
-      <mat-card-header>
-        <mat-card-title>EMI Schedule</mat-card-title>
-        <mat-card-subtitle>{{ schedule().length }} installments</mat-card-subtitle>
-      </mat-card-header>
+  @if (loading()) {
+    <div class="loan-loading">
+      <mat-spinner diameter="32" />
+    </div>
+  } @else if (account(); as current) {
+    <div class="crm-kpi-strip">
+      <div class="crm-kpi-card">
+        <span class="crm-kpi-label">Principal Disbursed</span>
+        <strong class="crm-kpi-value">{{ current.principalAmount | number: '1.2-2' }}</strong>
+        <span class="crm-kpi-meta">{{ current.interestRate }}% p.a. &bull; {{ current.tenureMonths }} mo</span>
+      </div>
+      <div class="crm-kpi-card">
+        <span class="crm-kpi-label">Outstanding Principal</span>
+        <strong class="crm-kpi-value">{{ current.outstandingPrincipal | number: '1.2-2' }}</strong>
+        <span class="crm-kpi-meta">Remaining principal</span>
+      </div>
+      <div class="crm-kpi-card">
+        <span class="crm-kpi-label">Interest &amp; Penalty</span>
+        <strong class="crm-kpi-value">
+          {{ current.outstandingInterest | number: '1.2-2' }}
+        </strong>
+        <span class="crm-kpi-meta">
+          Penalty accrued: {{ (current.accruedPenalty ?? 0) | number: '1.2-2' }}
+        </span>
+      </div>
+      <div class="crm-kpi-card">
+        <span class="crm-kpi-label">Total Remaining</span>
+        <strong class="crm-kpi-value">{{ totalRemaining() | number: '1.2-2' }}</strong>
+        <span class="crm-kpi-meta">
+          Next due: {{ current.nextDueDate ? (current.nextDueDate | date: 'mediumDate') : 'Settled' }}
+        </span>
+      </div>
+    </div>
 
-      <mat-card-content class="table-wrapper">
-        @if (schedule().length > virtualScrollThreshold) {
-          <div class="emi-virtual-container" role="table" aria-label="EMI schedule">
-            <div class="emi-virtual-grid emi-virtual-header" role="row">
-              <span role="columnheader">#</span>
-              <span role="columnheader">Due Date</span>
-              <span role="columnheader">Principal Due</span>
-              <span role="columnheader">Interest Due</span>
-              <span role="columnheader">EMI</span>
-              <span role="columnheader">Principal Paid</span>
-              <span role="columnheader">Interest Paid</span>
-              <span role="columnheader">Status</span>
-            </div>
-            <cdk-virtual-scroll-viewport
-              itemSize="52"
-              minBufferPx="260"
-              maxBufferPx="520"
-              class="emi-virtual-viewport"
-            >
-              <div
-                *cdkVirtualFor="let row of schedule(); trackBy: trackByInstallment"
-                class="emi-virtual-grid emi-virtual-row"
-                role="row"
-              >
-                <span role="cell">{{ row.installmentNumber }}</span>
-                <span role="cell">{{ row.dueDate | date: 'mediumDate' }}</span>
-                <span role="cell">{{ row.principalDue | number: '1.2-2' }}</span>
-                <span role="cell">{{ row.interestDue | number: '1.2-2' }}</span>
-                <span role="cell">{{ row.totalDue | number: '1.2-2' }}</span>
-                <span role="cell">{{ row.principalPaid | number: '1.2-2' }}</span>
-                <span role="cell">{{ row.interestPaid | number: '1.2-2' }}</span>
-                <span role="cell">
-                  <app-installment-status-chip [status]="row.status" />
-                </span>
-              </div>
-            </cdk-virtual-scroll-viewport>
-          </div>
-        } @else {
-          <table mat-table [dataSource]="schedule()" [trackBy]="trackByInstallment" class="emi-table">
-            <ng-container matColumnDef="installmentNumber">
-              <th mat-header-cell *matHeaderCellDef>#</th>
-              <td mat-cell *matCellDef="let row">{{ row.installmentNumber }}</td>
-            </ng-container>
+    <div class="crm-record-layout">
+      <div class="crm-record-main">
+        <mat-card appearance="outlined">
+          <mat-card-header>
+            <mat-card-title>Make a Repayment</mat-card-title>
+            <mat-card-subtitle>
+              Supports regular EMI payment, part-prepayment re-amortization, and foreclosure payoff.
+            </mat-card-subtitle>
+          </mat-card-header>
 
-            <ng-container matColumnDef="dueDate">
-              <th mat-header-cell *matHeaderCellDef>Due Date</th>
-              <td mat-cell *matCellDef="let row">{{ row.dueDate | date: 'mediumDate' }}</td>
-            </ng-container>
+          <mat-card-content>
+            @if (canRepay()) {
+              <form class="repayment-form" [formGroup]="repaymentForm" (ngSubmit)="submitRepayment()">
+                <mat-form-field appearance="outline">
+                  <mat-label>Repayment Mode</mat-label>
+                  <mat-select formControlName="mode" (valueChange)="onRepaymentModeChange($event)">
+                    @for (m of repaymentModes; track m.value) {
+                      <mat-option [value]="m.value">{{ m.label }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
 
-            <ng-container matColumnDef="principalDue">
-              <th mat-header-cell *matHeaderCellDef>Principal Due</th>
-              <td mat-cell *matCellDef="let row">{{ row.principalDue | number: '1.2-2' }}</td>
-            </ng-container>
+                <mat-form-field appearance="outline">
+                  <mat-label>Amount</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    formControlName="amount"
+                    placeholder="0.00"
+                  />
+                  @if (repaymentForm.controls.amount.hasError('required')) {
+                    <mat-error>Amount is required.</mat-error>
+                  } @else if (repaymentForm.controls.amount.hasError('min')) {
+                    <mat-error>Amount must be greater than zero.</mat-error>
+                  }
+                </mat-form-field>
 
-            <ng-container matColumnDef="interestDue">
-              <th mat-header-cell *matHeaderCellDef>Interest Due</th>
-              <td mat-cell *matCellDef="let row">{{ row.interestDue | number: '1.2-2' }}</td>
-            </ng-container>
+                <mat-form-field appearance="outline">
+                  <mat-label>Payment Method</mat-label>
+                  <mat-select formControlName="paymentMethod">
+                    @for (method of paymentMethods; track method) {
+                      <mat-option [value]="method">{{ method }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
 
-            <ng-container matColumnDef="totalDue">
-              <th mat-header-cell *matHeaderCellDef>EMI</th>
-              <td mat-cell *matCellDef="let row">{{ row.totalDue | number: '1.2-2' }}</td>
-            </ng-container>
-
-            <ng-container matColumnDef="principalPaid">
-              <th mat-header-cell *matHeaderCellDef>Principal Paid</th>
-              <td mat-cell *matCellDef="let row">{{ row.principalPaid | number: '1.2-2' }}</td>
-            </ng-container>
-
-            <ng-container matColumnDef="interestPaid">
-              <th mat-header-cell *matHeaderCellDef>Interest Paid</th>
-              <td mat-cell *matCellDef="let row">{{ row.interestPaid | number: '1.2-2' }}</td>
-            </ng-container>
-
-            <ng-container matColumnDef="status">
-              <th mat-header-cell *matHeaderCellDef>Status</th>
-              <td mat-cell *matCellDef="let row">
-                <app-installment-status-chip [status]="row.status" />
-              </td>
-            </ng-container>
-
-            <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-            <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
-          </table>
-        }
-      </mat-card-content>
-    </mat-card>
-
-    @if (repayments().length > 0) {
-      <mat-card appearance="outlined">
-        <mat-card-header>
-          <mat-card-title>Repayment History &amp; Receipts</mat-card-title>
-          <mat-card-subtitle>{{ repayments().length }} posted repayments</mat-card-subtitle>
-        </mat-card-header>
-        <mat-card-content class="table-wrapper">
-          <table
-            mat-table
-            [dataSource]="repayments()"
-            [trackBy]="trackByRepayment"
-            class="emi-table repayments-table"
-          >
-            <ng-container matColumnDef="paidAt">
-              <th mat-header-cell *matHeaderCellDef>Paid At</th>
-              <td mat-cell *matCellDef="let rep">{{ rep.paidAt | date: 'medium' }}</td>
-            </ng-container>
-
-            <ng-container matColumnDef="paymentReference">
-              <th mat-header-cell *matHeaderCellDef>Reference</th>
-              <td mat-cell *matCellDef="let rep">{{ rep.paymentReference }}</td>
-            </ng-container>
-
-            <ng-container matColumnDef="mode">
-              <th mat-header-cell *matHeaderCellDef>Mode</th>
-              <td mat-cell *matCellDef="let rep">{{ rep.mode ?? 'REGULAR' }}</td>
-            </ng-container>
-
-            <ng-container matColumnDef="amount">
-              <th mat-header-cell *matHeaderCellDef>Amount</th>
-              <td mat-cell *matCellDef="let rep">{{ rep.amount | number: '1.2-2' }}</td>
-            </ng-container>
-
-            <ng-container matColumnDef="actions">
-              <th mat-header-cell *matHeaderCellDef>Receipt</th>
-              <td mat-cell *matCellDef="let rep">
                 <button
                   mat-stroked-button
                   type="button"
-                  [disabled]="downloadingReceiptId() === rep.id"
-                  (click)="downloadRepaymentReceipt(rep)"
+                  [disabled]="loadingQuote()"
+                  (click)="fetchForeclosureQuote(true)"
                 >
-                  {{ downloadingReceiptId() === rep.id ? 'Downloading...' : 'Receipt PDF' }}
+                  {{ loadingQuote() ? 'Quoting...' : 'Get Payoff Quote' }}
                 </button>
-              </td>
-            </ng-container>
 
-            <tr mat-header-row *matHeaderRowDef="repaymentColumns"></tr>
-            <tr mat-row *matRowDef="let rep; columns: repaymentColumns"></tr>
-          </table>
-        </mat-card-content>
-      </mat-card>
-    }
+                <button
+                  mat-flat-button
+                  color="primary"
+                  type="submit"
+                  [disabled]="submittingRepayment() || repaymentForm.invalid"
+                >
+                  @if (submittingRepayment()) {
+                    Processing...
+                  } @else if (retryMode()) {
+                    Retry Repayment
+                  } @else {
+                    Submit Repayment
+                  }
+                </button>
+              </form>
+
+              @if (foreclosureQuote(); as quote) {
+                <div class="quote-box">
+                  <strong>Foreclosure Payoff Quote ({{ quote.quoteDate }}):</strong>
+                  <span>Principal: {{ quote.outstandingPrincipal | number: '1.2-2' }}</span>
+                  <span>Accrued Interest: {{ quote.accruedInterestDue | number: '1.2-2' }}</span>
+                  <span>Penalty: {{ quote.accruedPenaltyDue | number: '1.2-2' }}</span>
+                  <strong>Total Payoff: {{ quote.totalPayoffAmount | number: '1.2-2' }}</strong>
+                </div>
+              }
+
+              @if (activeIdempotencyKey(); as key) {
+                <p class="idempotency-hint crm-mono">Idempotency-Key: {{ key }}</p>
+              }
+
+              @if (lastRepayment(); as latest) {
+                <div class="repayment-receipt">
+                  <span>
+                    Last posted: <strong class="crm-mono">{{ latest.paymentReference }}</strong> — Total
+                    {{ latest.amount | number: '1.2-2' }} (Principal:
+                    {{ latest.principalComponent | number: '1.2-2' }}, Interest:
+                    {{ latest.interestComponent | number: '1.2-2' }}, Penalty:
+                    {{ (latest.penaltyComponent ?? 0) | number: '1.2-2' }})
+                  </span>
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="downloadingReceiptId() === latest.id"
+                    (click)="downloadRepaymentReceipt(latest)"
+                  >
+                    {{ downloadingReceiptId() === latest.id ? 'Downloading...' : 'Download Receipt' }}
+                  </button>
+                </div>
+              }
+            } @else {
+              <p class="closed-notice">
+                This loan account is {{ current.status }}. No further repayments can be posted.
+              </p>
+            }
+          </mat-card-content>
+        </mat-card>
+
+        <mat-card appearance="outlined">
+          <mat-card-header>
+            <mat-card-title>EMI Schedule</mat-card-title>
+            <mat-card-subtitle>{{ schedule().length }} installments</mat-card-subtitle>
+          </mat-card-header>
+
+          <mat-card-content class="table-wrapper">
+            @if (schedule().length > virtualScrollThreshold) {
+              <div class="emi-virtual-container" role="table" aria-label="EMI schedule">
+                <div class="emi-virtual-grid emi-virtual-header" role="row">
+                  <span role="columnheader">#</span>
+                  <span role="columnheader">Due Date</span>
+                  <span role="columnheader">Principal Due</span>
+                  <span role="columnheader">Interest Due</span>
+                  <span role="columnheader">EMI</span>
+                  <span role="columnheader">Principal Paid</span>
+                  <span role="columnheader">Interest Paid</span>
+                  <span role="columnheader">Status</span>
+                </div>
+                <cdk-virtual-scroll-viewport
+                  itemSize="52"
+                  minBufferPx="260"
+                  maxBufferPx="520"
+                  class="emi-virtual-viewport"
+                >
+                  <div
+                    *cdkVirtualFor="let row of schedule(); trackBy: trackByInstallment"
+                    class="emi-virtual-grid emi-virtual-row"
+                    role="row"
+                  >
+                    <span role="cell">{{ row.installmentNumber }}</span>
+                    <span role="cell">{{ row.dueDate | date: 'mediumDate' }}</span>
+                    <span role="cell">{{ row.principalDue | number: '1.2-2' }}</span>
+                    <span role="cell">{{ row.interestDue | number: '1.2-2' }}</span>
+                    <span role="cell">{{ row.totalDue | number: '1.2-2' }}</span>
+                    <span role="cell">{{ row.principalPaid | number: '1.2-2' }}</span>
+                    <span role="cell">{{ row.interestPaid | number: '1.2-2' }}</span>
+                    <span role="cell">
+                      <app-installment-status-chip [status]="row.status" />
+                    </span>
+                  </div>
+                </cdk-virtual-scroll-viewport>
+              </div>
+            } @else {
+              <table mat-table [dataSource]="schedule()" [trackBy]="trackByInstallment" class="emi-table">
+                <ng-container matColumnDef="installmentNumber">
+                  <th mat-header-cell *matHeaderCellDef>#</th>
+                  <td mat-cell *matCellDef="let row">{{ row.installmentNumber }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="dueDate">
+                  <th mat-header-cell *matHeaderCellDef>Due Date</th>
+                  <td mat-cell *matCellDef="let row">{{ row.dueDate | date: 'mediumDate' }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="principalDue">
+                  <th mat-header-cell *matHeaderCellDef class="crm-num">Principal Due</th>
+                  <td mat-cell *matCellDef="let row" class="crm-num">{{ row.principalDue | number: '1.2-2' }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="interestDue">
+                  <th mat-header-cell *matHeaderCellDef class="crm-num">Interest Due</th>
+                  <td mat-cell *matCellDef="let row" class="crm-num">{{ row.interestDue | number: '1.2-2' }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="totalDue">
+                  <th mat-header-cell *matHeaderCellDef class="crm-num">EMI</th>
+                  <td mat-cell *matCellDef="let row" class="crm-num">
+                    <strong>{{ row.totalDue | number: '1.2-2' }}</strong>
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="principalPaid">
+                  <th mat-header-cell *matHeaderCellDef class="crm-num">Principal Paid</th>
+                  <td mat-cell *matCellDef="let row" class="crm-num">{{ row.principalPaid | number: '1.2-2' }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="interestPaid">
+                  <th mat-header-cell *matHeaderCellDef class="crm-num">Interest Paid</th>
+                  <td mat-cell *matCellDef="let row" class="crm-num">{{ row.interestPaid | number: '1.2-2' }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="status">
+                  <th mat-header-cell *matHeaderCellDef>Status</th>
+                  <td mat-cell *matCellDef="let row">
+                    <app-installment-status-chip [status]="row.status" />
+                  </td>
+                </ng-container>
+
+                <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+                <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+              </table>
+            }
+          </mat-card-content>
+        </mat-card>
+
+        @if (repayments().length > 0) {
+          <mat-card appearance="outlined">
+            <mat-card-header>
+              <mat-card-title>Repayment History &amp; Receipts</mat-card-title>
+              <mat-card-subtitle>{{ repayments().length }} posted repayments</mat-card-subtitle>
+            </mat-card-header>
+            <mat-card-content class="table-wrapper">
+              <table
+                mat-table
+                [dataSource]="repayments()"
+                [trackBy]="trackByRepayment"
+                class="emi-table repayments-table"
+              >
+                <ng-container matColumnDef="paidAt">
+                  <th mat-header-cell *matHeaderCellDef>Paid At</th>
+                  <td mat-cell *matCellDef="let rep">{{ rep.paidAt | date: 'medium' }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="paymentReference">
+                  <th mat-header-cell *matHeaderCellDef>Reference</th>
+                  <td mat-cell *matCellDef="let rep" class="crm-mono">{{ rep.paymentReference }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="mode">
+                  <th mat-header-cell *matHeaderCellDef>Mode</th>
+                  <td mat-cell *matCellDef="let rep">{{ rep.mode ?? 'REGULAR' }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="amount">
+                  <th mat-header-cell *matHeaderCellDef class="crm-num">Amount</th>
+                  <td mat-cell *matCellDef="let rep" class="crm-num">
+                    <strong>{{ rep.amount | number: '1.2-2' }}</strong>
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="actions">
+                  <th mat-header-cell *matHeaderCellDef>Receipt</th>
+                  <td mat-cell *matCellDef="let rep">
+                    <button
+                      mat-stroked-button
+                      type="button"
+                      [disabled]="downloadingReceiptId() === rep.id"
+                      (click)="downloadRepaymentReceipt(rep)"
+                    >
+                      {{ downloadingReceiptId() === rep.id ? 'Downloading...' : 'Receipt PDF' }}
+                    </button>
+                  </td>
+                </ng-container>
+
+                <tr mat-header-row *matHeaderRowDef="repaymentColumns"></tr>
+                <tr mat-row *matRowDef="let rep; columns: repaymentColumns"></tr>
+              </table>
+            </mat-card-content>
+          </mat-card>
+        }
+      </div>
+
+      <aside class="crm-record-rail">
+        <mat-card appearance="outlined">
+          <mat-card-header>
+            <mat-card-title>Account Summary</mat-card-title>
+            <mat-card-subtitle>Servicing &amp; metadata</mat-card-subtitle>
+          </mat-card-header>
+          <mat-card-content>
+            <div class="crm-kv-list rail-kv">
+              <div class="crm-kv-item">
+                <span class="crm-kv-label">Account Number</span>
+                <span class="crm-kv-value crm-mono">{{ current.accountNumber }}</span>
+              </div>
+              <div class="crm-kv-item">
+                <span class="crm-kv-label">Application ID</span>
+                <a class="crm-kv-value crm-mono rail-link" [routerLink]="['/origination/applications', current.applicationId]">
+                  #{{ current.applicationId }}
+                </a>
+              </div>
+              <div class="crm-kv-item">
+                <span class="crm-kv-label">Customer ID</span>
+                <span class="crm-kv-value crm-mono">#{{ current.customerId }}</span>
+              </div>
+              <div class="crm-kv-item">
+                <span class="crm-kv-label">Disbursed At</span>
+                <span class="crm-kv-value">{{ current.disbursedAt | date: 'medium' }}</span>
+              </div>
+              @if (current.closedAt) {
+                <div class="crm-kv-item">
+                  <span class="crm-kv-label">Closed At</span>
+                  <span class="crm-kv-value">{{ current.closedAt | date: 'medium' }}</span>
+                </div>
+              }
+              @if (current.writeOffReason) {
+                <div class="crm-kv-item">
+                  <span class="crm-kv-label">Write-Off Reason</span>
+                  <span class="crm-kv-value">{{ current.writeOffReason }}</span>
+                </div>
+              }
+            </div>
+          </mat-card-content>
+        </mat-card>
+
+        @if (canWriteOff()) {
+          <mat-card appearance="outlined" class="writeoff-card">
+            <mat-card-header>
+              <mat-card-title>Admin Write-Off (NPA)</mat-card-title>
+              <mat-card-subtitle>
+                Write off this delinquent NPA loan account and post balanced expense ledger entries.
+              </mat-card-subtitle>
+            </mat-card-header>
+            <mat-card-content>
+              <form class="writeoff-form" [formGroup]="writeOffForm" (ngSubmit)="submitWriteOff()">
+                <mat-form-field appearance="outline" class="writeoff-reason">
+                  <mat-label>Write-Off Reason</mat-label>
+                  <input matInput formControlName="reason" placeholder="Unrecoverable NPA > 90 DPD" />
+                </mat-form-field>
+                <button
+                  mat-flat-button
+                  color="warn"
+                  type="submit"
+                  [disabled]="writingOff() || writeOffForm.invalid"
+                >
+                  {{ writingOff() ? 'Writing Off...' : 'Write Off Account' }}
+                </button>
+              </form>
+            </mat-card-content>
+          </mat-card>
+        }
+      </aside>
+    </div>
   } @else {
     <mat-card appearance="outlined">
       <mat-card-content>Loan account not found or inaccessible.</mat-card-content>

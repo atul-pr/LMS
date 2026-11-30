@@ -1,15 +1,104 @@
-.register-page {
+.auth-shell {
   min-height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(320px, 1.05fr) minmax(360px, 1fr);
+  background-color: var(--crm-bg);
+}
+
+.auth-showcase {
+  background: radial-gradient(circle at top right, #1e3a8a 0%, #0f172a 58%);
+  color: #f8fafc;
+  padding: 40px 44px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 32px;
+}
+
+.auth-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+
+  strong {
+    display: block;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: #ffffff;
+  }
+
+  span {
+    display: block;
+    font-size: 0.78rem;
+    color: #93c5fd;
+  }
+}
+
+.auth-brand__mark {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #3b82f6 0%, #1d4ed8 100%);
+  color: #ffffff;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.auth-hero h1 {
+  margin: 0 0 12px;
+  font-size: 2rem;
+  line-height: 1.2;
+  letter-spacing: -0.025em;
+}
+
+.auth-hero p {
+  margin: 0;
+  color: #cbd5e1;
+  font-size: 0.96rem;
+  line-height: 1.6;
+  max-width: 48ch;
+}
+
+.auth-highlights {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+}
+
+.auth-highlight-card {
+  background: rgba(30, 41, 59, 0.75);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+
+  strong {
+    font-size: 0.88rem;
+    color: #ffffff;
+  }
+
+  span {
+    font-size: 0.8rem;
+    color: #94a3b8;
+    line-height: 1.45;
+  }
+}
+
+.auth-panel {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
-  background-color: #f5f7fa;
+  padding: 28px;
 }
 
 .register-card {
   width: 100%;
   max-width: 440px;
+  padding: 8px;
 }
 
 .register-form {
@@ -22,9 +111,10 @@
 .register-error {
   margin-top: 12px;
   padding: 10px 12px;
-  border-radius: 6px;
-  background-color: #fdecea;
-  color: #b71c1c;
+  border-radius: 8px;
+  background-color: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
   font-size: 0.9rem;
 }
 
@@ -37,10 +127,24 @@
 }
 
 .register-footer {
-  margin-top: 12px;
+  margin-top: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
   font-size: 0.9rem;
+}
+
+@media (max-width: 900px) {
+  .auth-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-showcase {
+    padding: 28px 24px;
+  }
+
+  .auth-hero h1 {
+    font-size: 1.5rem;
+  }
 }

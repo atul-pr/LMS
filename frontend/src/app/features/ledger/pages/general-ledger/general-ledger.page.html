@@ -1,8 +1,8 @@
-<section class="ledger-page">
-  <header class="ledger-header">
+<section class="crm-page ledger-page">
+  <header class="crm-page-header">
     <div>
       <h1>General Ledger &amp; Trial Balance</h1>
-      <p class="subtitle">
+      <p class="crm-page-subtitle">
         Double-entry account balances, DEBIT/CREDIT parity verification, and date-partitioned postings.
       </p>
     </div>
@@ -91,7 +91,7 @@
         >
           <ng-container matColumnDef="code">
             <th mat-header-cell *matHeaderCellDef>Code</th>
-            <td mat-cell *matCellDef="let row"><strong>{{ row.code }}</strong></td>
+            <td mat-cell *matCellDef="let row"><strong class="crm-mono">{{ row.code }}</strong></td>
           </ng-container>
 
           <ng-container matColumnDef="name">
@@ -101,22 +101,24 @@
 
           <ng-container matColumnDef="accountType">
             <th mat-header-cell *matHeaderCellDef>Type</th>
-            <td mat-cell *matCellDef="let row">{{ row.accountType }}</td>
+            <td mat-cell *matCellDef="let row"><span class="crm-pill crm-pill--neutral">{{ row.accountType }}</span></td>
           </ng-container>
 
           <ng-container matColumnDef="debitTotal">
-            <th mat-header-cell *matHeaderCellDef>Debit Total</th>
-            <td mat-cell *matCellDef="let row">{{ row.debitTotal | number: '1.2-2' }}</td>
+            <th mat-header-cell *matHeaderCellDef class="crm-num">Debit Total</th>
+            <td mat-cell *matCellDef="let row" class="crm-num">{{ row.debitTotal | number: '1.2-2' }}</td>
           </ng-container>
 
           <ng-container matColumnDef="creditTotal">
-            <th mat-header-cell *matHeaderCellDef>Credit Total</th>
-            <td mat-cell *matCellDef="let row">{{ row.creditTotal | number: '1.2-2' }}</td>
+            <th mat-header-cell *matHeaderCellDef class="crm-num">Credit Total</th>
+            <td mat-cell *matCellDef="let row" class="crm-num">{{ row.creditTotal | number: '1.2-2' }}</td>
           </ng-container>
 
           <ng-container matColumnDef="netBalance">
-            <th mat-header-cell *matHeaderCellDef>Net Balance</th>
-            <td mat-cell *matCellDef="let row">{{ row.netBalance | number: '1.2-2' }}</td>
+            <th mat-header-cell *matHeaderCellDef class="crm-num">Net Balance</th>
+            <td mat-cell *matCellDef="let row" class="crm-num">
+              <strong>{{ row.netBalance | number: '1.2-2' }}</strong>
+            </td>
           </ng-container>
 
           <ng-container matColumnDef="normalSide">
@@ -159,27 +161,37 @@
 
             <ng-container matColumnDef="transactionRef">
               <th mat-header-cell *matHeaderCellDef>Transaction Ref</th>
-              <td mat-cell *matCellDef="let row">{{ row.transactionRef }}</td>
+              <td mat-cell *matCellDef="let row" class="crm-mono">{{ row.transactionRef }}</td>
             </ng-container>
 
             <ng-container matColumnDef="accountCode">
               <th mat-header-cell *matHeaderCellDef>Account</th>
-              <td mat-cell *matCellDef="let row">{{ row.accountCode }}</td>
+              <td mat-cell *matCellDef="let row"><strong class="crm-mono">{{ row.accountCode }}</strong></td>
             </ng-container>
 
             <ng-container matColumnDef="entryType">
               <th mat-header-cell *matHeaderCellDef>Side</th>
-              <td mat-cell *matCellDef="let row">{{ row.entryType }}</td>
+              <td mat-cell *matCellDef="let row">
+                <span
+                  class="crm-pill"
+                  [class.crm-pill--info]="row.entryType === 'DEBIT'"
+                  [class.crm-pill--success]="row.entryType === 'CREDIT'"
+                >
+                  {{ row.entryType }}
+                </span>
+              </td>
             </ng-container>
 
             <ng-container matColumnDef="amount">
-              <th mat-header-cell *matHeaderCellDef>Amount</th>
-              <td mat-cell *matCellDef="let row">{{ row.amount | number: '1.2-2' }}</td>
+              <th mat-header-cell *matHeaderCellDef class="crm-num">Amount</th>
+              <td mat-cell *matCellDef="let row" class="crm-num">
+                <strong>{{ row.amount | number: '1.2-2' }}</strong>
+              </td>
             </ng-container>
 
             <ng-container matColumnDef="loanAccountId">
-              <th mat-header-cell *matHeaderCellDef>Loan ID</th>
-              <td mat-cell *matCellDef="let row">{{ row.loanAccountId ?? '-' }}</td>
+              <th mat-header-cell *matHeaderCellDef class="crm-mono">Loan ID</th>
+              <td mat-cell *matCellDef="let row" class="crm-mono">{{ row.loanAccountId ?? '-' }}</td>
             </ng-container>
 
             <ng-container matColumnDef="description">

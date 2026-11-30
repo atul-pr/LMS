@@ -1,8 +1,8 @@
-<section class="customer-profile-page">
-  <div class="profile-header">
+<section class="crm-page customer-profile-page">
+  <div class="crm-page-header">
     <div>
       <h2>Customer Profile &amp; KYC</h2>
-      <p class="profile-subtitle">Complete your borrower profile before submitting loan applications</p>
+      <p class="crm-page-subtitle">Borrower identity record and underwriting readiness</p>
     </div>
     @if (profile()) {
       <a mat-flat-button color="primary" routerLink="/origination/apply">Apply for Loan</a>
@@ -21,25 +21,78 @@
       </mat-card-content>
     </mat-card>
   } @else if (profile(); as current) {
-    <mat-card appearance="outlined">
-      <mat-card-header>
-        <mat-card-title>{{ current.fullName }}</mat-card-title>
-        <mat-card-subtitle>KYC Status: {{ current.kycStatus }}</mat-card-subtitle>
-      </mat-card-header>
+    <div class="crm-record-layout">
+      <div class="crm-record-main">
+        <mat-card appearance="outlined">
+          <mat-card-header class="profile-card-header">
+            <div>
+              <mat-card-title>{{ current.fullName }}</mat-card-title>
+              <mat-card-subtitle>KYC Status: {{ current.kycStatus }}</mat-card-subtitle>
+            </div>
+            <span
+              class="crm-pill"
+              [class.crm-pill--success]="current.kycStatus === 'VERIFIED'"
+              [class.crm-pill--warn]="current.kycStatus === 'PENDING'"
+              [class.crm-pill--danger]="current.kycStatus === 'REJECTED'"
+            >
+              {{ current.kycStatus }}
+            </span>
+          </mat-card-header>
 
-      <mat-card-content class="profile-grid">
-        <div><strong>Customer ID:</strong> {{ current.id }}</div>
-        <div><strong>Email:</strong> {{ current.email }}</div>
-        <div><strong>Phone:</strong> {{ current.phone }}</div>
-        <div><strong>Masked National ID:</strong> {{ current.nationalIdMasked }}</div>
-        <div><strong>Date of Birth:</strong> {{ current.dateOfBirth | date: 'mediumDate' }}</div>
-        <div><strong>Monthly Income:</strong> {{ current.monthlyIncome | number: '1.2-2' }}</div>
-        <div><strong>Credit Score:</strong> {{ current.creditScore ?? 'Evaluated on review' }}</div>
-        <div><strong>Last Updated:</strong> {{ current.updatedAt | date: 'medium' }}</div>
-      </mat-card-content>
-    </mat-card>
+          <mat-card-content>
+            <div class="crm-kv-list profile-grid">
+              <div class="crm-kv-item">
+                <span class="crm-kv-label">Customer ID</span>
+                <span class="crm-kv-value crm-mono">#{{ current.id }}</span>
+              </div>
+              <div class="crm-kv-item">
+                <span class="crm-kv-label">Email</span>
+                <span class="crm-kv-value">{{ current.email }}</span>
+              </div>
+              <div class="crm-kv-item">
+                <span class="crm-kv-label">Phone</span>
+                <span class="crm-kv-value">{{ current.phone }}</span>
+              </div>
+              <div class="crm-kv-item">
+                <span class="crm-kv-label">Masked National ID</span>
+                <span class="crm-kv-value crm-mono">{{ current.nationalIdMasked }}</span>
+              </div>
+              <div class="crm-kv-item">
+                <span class="crm-kv-label">Date of Birth</span>
+                <span class="crm-kv-value">{{ current.dateOfBirth | date: 'mediumDate' }}</span>
+              </div>
+              <div class="crm-kv-item">
+                <span class="crm-kv-label">Monthly Income</span>
+                <strong class="crm-kv-value">{{ current.monthlyIncome | number: '1.2-2' }}</strong>
+              </div>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      </div>
+
+      <aside class="crm-record-rail">
+        <mat-card appearance="outlined">
+          <mat-card-header>
+            <mat-card-title>Underwriting Summary</mat-card-title>
+            <mat-card-subtitle>Automated credit &amp; verification snapshot</mat-card-subtitle>
+          </mat-card-header>
+          <mat-card-content>
+            <div class="crm-kv-list profile-grid">
+              <div class="crm-kv-item">
+                <span class="crm-kv-label">Credit Score</span>
+                <strong class="crm-kv-value">{{ current.creditScore ?? 'Evaluated on review' }}</strong>
+              </div>
+              <div class="crm-kv-item">
+                <span class="crm-kv-label">Last Updated</span>
+                <span class="crm-kv-value">{{ current.updatedAt | date: 'medium' }}</span>
+              </div>
+            </div>
+          </mat-card-content>
+        </mat-card>
+      </aside>
+    </div>
   } @else {
-    <mat-card appearance="outlined">
+    <mat-card appearance="outlined" class="onboarding-card">
       <mat-card-header>
         <mat-card-title>Complete KYC Profile</mat-card-title>
         <mat-card-subtitle>Required once before creating your first loan application</mat-card-subtitle>

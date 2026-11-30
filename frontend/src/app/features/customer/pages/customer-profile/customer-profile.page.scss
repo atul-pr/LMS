@@ -1,42 +1,28 @@
-.customer-profile-page {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  max-width: 860px;
-}
-
-.profile-header {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-
-  h2 {
-    margin: 0;
-  }
-}
-
-.profile-subtitle {
-  margin: 4px 0 0;
-  color: rgba(0, 0, 0, 0.6);
-}
-
 .profile-loading {
   display: flex;
   justify-content: center;
-  padding: 32px;
+  padding: 36px;
+}
+
+.profile-card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #f1f5f9;
 }
 
 .profile-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px 20px;
-  margin-top: 12px;
+  margin-top: 16px;
+}
+
+.onboarding-card {
+  max-width: 820px;
 }
 
 .profile-form {
-  margin-top: 12px;
+  margin-top: 16px;
 }
 
 .form-grid {
@@ -46,7 +32,7 @@
 }
 
 .form-actions {
-  margin-top: 12px;
+  margin-top: 14px;
   display: flex;
   justify-content: flex-end;
 }

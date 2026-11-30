@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -62,6 +62,16 @@ export class OfficerQueuePageComponent implements OnInit {
   protected readonly pageSize = signal(10);
   protected readonly statusFilter = signal<LoanStatus | null>('SUBMITTED');
   protected readonly loading = signal(false);
+
+  protected readonly visibleVolume = computed(() =>
+    this.applications().reduce((sum, item) => sum + item.requestedAmount, 0)
+  );
+  protected readonly submittedCount = computed(
+    () => this.applications().filter((item) => item.status === 'SUBMITTED').length
+  );
+  protected readonly underReviewCount = computed(
+    () => this.applications().filter((item) => item.status === 'UNDER_REVIEW').length
+  );
 
   ngOnInit(): void {
     this.loadQueue();

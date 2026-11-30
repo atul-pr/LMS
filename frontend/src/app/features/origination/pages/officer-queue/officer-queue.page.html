@@ -1,19 +1,44 @@
-<section class="queue-page">
-  <div class="queue-header">
+<section class="crm-page queue-page">
+  <div class="crm-page-header">
     <div>
       <h2>Officer Review Queue</h2>
-      <p class="queue-subtitle">Inspect submitted applications and run KYC and credit checks</p>
+      <p class="crm-page-subtitle">Inspect submitted applications and run KYC and credit bureau checks</p>
     </div>
 
-    <mat-form-field appearance="outline" class="status-filter">
-      <mat-label>Status</mat-label>
-      <mat-select [value]="statusFilter()" (valueChange)="onStatusChange($event)">
-        <mat-option [value]="null">All</mat-option>
-        @for (status of statuses; track status) {
-          <mat-option [value]="status">{{ status }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
+    <div class="crm-header-actions">
+      <mat-form-field appearance="outline" class="status-filter" subscriptSizing="dynamic">
+        <mat-label>Status</mat-label>
+        <mat-select [value]="statusFilter()" (valueChange)="onStatusChange($event)">
+          <mat-option [value]="null">All</mat-option>
+          @for (status of statuses; track status) {
+            <mat-option [value]="status">{{ status }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+    </div>
+  </div>
+
+  <div class="crm-kpi-strip">
+    <div class="crm-kpi-card">
+      <span class="crm-kpi-label">Queue Total</span>
+      <strong class="crm-kpi-value">{{ totalElements() }}</strong>
+      <span class="crm-kpi-meta">Matching selected status</span>
+    </div>
+    <div class="crm-kpi-card">
+      <span class="crm-kpi-label">Awaiting Review</span>
+      <strong class="crm-kpi-value">{{ submittedCount() }}</strong>
+      <span class="crm-kpi-meta">On current page</span>
+    </div>
+    <div class="crm-kpi-card">
+      <span class="crm-kpi-label">In Underwriting</span>
+      <strong class="crm-kpi-value">{{ underReviewCount() }}</strong>
+      <span class="crm-kpi-meta">Checks initiated</span>
+    </div>
+    <div class="crm-kpi-card">
+      <span class="crm-kpi-label">Queue Volume</span>
+      <strong class="crm-kpi-value">{{ visibleVolume() | number: '1.2-2' }}</strong>
+      <span class="crm-kpi-meta">Requested principal</span>
+    </div>
   </div>
 
   <mat-card appearance="outlined">
@@ -27,12 +52,16 @@
       <table mat-table [dataSource]="applications()" [trackBy]="trackByApplication">
         <ng-container matColumnDef="applicationNumber">
           <th mat-header-cell *matHeaderCellDef>Application #</th>
-          <td mat-cell *matCellDef="let app">{{ app.applicationNumber }}</td>
+          <td mat-cell *matCellDef="let app">
+            <a class="crm-mono" [routerLink]="['/origination/applications', app.id]">
+              {{ app.applicationNumber }}
+            </a>
+          </td>
         </ng-container>
 
         <ng-container matColumnDef="customerId">
           <th mat-header-cell *matHeaderCellDef>Customer ID</th>
-          <td mat-cell *matCellDef="let app">{{ app.customerId }}</td>
+          <td mat-cell *matCellDef="let app" class="crm-mono">#{{ app.customerId }}</td>
         </ng-container>
 
         <ng-container matColumnDef="productName">
@@ -41,13 +70,15 @@
         </ng-container>
 
         <ng-container matColumnDef="requestedAmount">
-          <th mat-header-cell *matHeaderCellDef>Amount</th>
-          <td mat-cell *matCellDef="let app">{{ app.requestedAmount | number: '1.2-2' }}</td>
+          <th mat-header-cell *matHeaderCellDef class="crm-num">Amount</th>
+          <td mat-cell *matCellDef="let app" class="crm-num">
+            <strong>{{ app.requestedAmount | number: '1.2-2' }}</strong>
+          </td>
         </ng-container>
 
         <ng-container matColumnDef="tenureMonths">
-          <th mat-header-cell *matHeaderCellDef>Tenure</th>
-          <td mat-cell *matCellDef="let app">{{ app.tenureMonths }} mo</td>
+          <th mat-header-cell *matHeaderCellDef class="crm-num">Tenure</th>
+          <td mat-cell *matCellDef="let app" class="crm-num">{{ app.tenureMonths }} mo</td>
         </ng-container>
 
         <ng-container matColumnDef="status">

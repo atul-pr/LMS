@@ -1,31 +1,86 @@
 <mat-sidenav-container class="shell-container">
   <mat-sidenav #drawer mode="side" opened class="shell-sidenav">
-    <div class="shell-sidenav__header">Navigation</div>
-    <mat-nav-list>
-      @for (item of visibleNavItems(); track item.route) {
-        <a mat-list-item [routerLink]="item.route" routerLinkActive="is-active">
-          <mat-icon matListItemIcon>{{ item.icon }}</mat-icon>
-          <span matListItemTitle>{{ item.label }}</span>
-        </a>
+    <div class="shell-brand">
+      <span class="shell-brand__mark">TD</span>
+      <div class="shell-brand__text">
+        <strong>TrueDue</strong>
+        <span>Lending CRM</span>
+      </div>
+    </div>
+
+    <div class="shell-nav-scroll">
+      @for (section of visibleNavSections(); track section.title) {
+        <div class="shell-nav-group">
+          <div class="shell-sidenav__header">{{ section.title }}</div>
+          <mat-nav-list class="shell-nav-list">
+            @for (item of section.items; track item.route) {
+              <a
+                mat-list-item
+                [routerLink]="item.route"
+                routerLinkActive="is-active"
+                class="shell-nav-link"
+              >
+                <mat-icon matListItemIcon class="shell-nav-icon">{{ item.icon }}</mat-icon>
+                <span matListItemTitle class="shell-nav-label">{{ item.label }}</span>
+              </a>
+            }
+          </mat-nav-list>
+        </div>
       }
-    </mat-nav-list>
+    </div>
+
+    @if (currentUser(); as user) {
+      <div class="shell-sidebar-user">
+        <span class="shell-avatar">{{ userInitials() }}</span>
+        <div class="shell-sidebar-user__meta">
+          <strong>{{ user.fullName }}</strong>
+          <span>{{ primaryRoleLabel() }}</span>
+        </div>
+      </div>
+    }
   </mat-sidenav>
 
   <mat-sidenav-content class="shell-content">
-    <mat-toolbar color="primary" class="shell-toolbar">
+    <mat-toolbar class="shell-toolbar">
       <button mat-icon-button type="button" aria-label="Toggle menu" (click)="drawer.toggle()">
         <mat-icon>menu</mat-icon>
       </button>
-      <span class="shell-toolbar__brand">TrueDue</span>
+
+      <div class="shell-breadcrumb">
+        <span class="shell-breadcrumb__root">TrueDue CRM</span>
+        <span class="shell-breadcrumb__sep">/</span>
+        <strong class="shell-breadcrumb__current">{{ pageSectionTitle() }}</strong>
+      </div>
+
       <span class="shell-toolbar__spacer"></span>
+
+      <div class="shell-search" role="search">
+        <mat-icon class="shell-search__icon">search</mat-icon>
+        <input
+          #quickJumpInput
+          type="search"
+          class="shell-search__input"
+          aria-label="Quick jump to application or loan account"
+          placeholder="Jump: app 55, ln 77, ledger..."
+          (keydown.enter)="onQuickJump(quickJumpInput.value, quickJumpInput)"
+        />
+      </div>
+
       @if (currentUser(); as user) {
-        <span class="shell-toolbar__user">{{ user.fullName }}</span>
-        <button mat-button type="button" (click)="logout()">Sign out</button>
+        <div class="shell-toolbar__profile">
+          <span class="shell-toolbar__role">{{ primaryRoleLabel() }}</span>
+          <span class="shell-toolbar__user">{{ user.fullName }}</span>
+        </div>
+        <button mat-stroked-button type="button" class="shell-signout-btn" (click)="logout()">
+          Sign out
+        </button>
       }
     </mat-toolbar>
 
     <main class="shell-main">
-      <router-outlet />
+      <div class="shell-main__inner">
+        <router-outlet />
+      </div>
     </main>
   </mat-sidenav-content>
 </mat-sidenav-container>

@@ -13,16 +13,20 @@ import { EmiInstallmentStatus } from '../../models/loan-account.model';
   `,
   styles: `
     .emi-chip--pending {
-      --mat-chip-elevated-container-color: #fff3e0;
+      --mat-chip-elevated-container-color: #fef3c7;
+      --mat-chip-label-text-color: #92400e;
     }
     .emi-chip--partial {
-      --mat-chip-elevated-container-color: #e3f2fd;
+      --mat-chip-elevated-container-color: #e0f2fe;
+      --mat-chip-label-text-color: #075985;
     }
     .emi-chip--paid {
-      --mat-chip-elevated-container-color: #e8f5e9;
+      --mat-chip-elevated-container-color: #dcfce7;
+      --mat-chip-label-text-color: #166534;
     }
     .emi-chip--overdue {
-      --mat-chip-elevated-container-color: #ffebee;
+      --mat-chip-elevated-container-color: #fee2e2;
+      --mat-chip-label-text-color: #991b1b;
     }
   `,
 })

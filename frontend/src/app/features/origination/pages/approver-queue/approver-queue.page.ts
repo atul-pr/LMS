@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
@@ -68,6 +68,21 @@ export class ApproverQueuePageComponent implements OnInit {
   protected readonly pageSize = signal(10);
   protected readonly statusFilter = signal<LoanStatus | null>('UNDER_REVIEW');
   protected readonly loading = signal(false);
+
+  protected readonly visibleExposure = computed(() =>
+    this.applications().reduce((sum, item) => sum + item.requestedAmount, 0)
+  );
+  protected readonly underReviewCount = computed(
+    () => this.applications().filter((item) => item.status === 'UNDER_REVIEW').length
+  );
+  protected readonly avgCreditScore = computed(() => {
+    const scored = this.applications().filter((item) => typeof item.creditScore === 'number');
+    if (scored.length === 0) {
+      return null;
+    }
+    const total = scored.reduce((sum, item) => sum + (item.creditScore ?? 0), 0);
+    return Math.round(total / scored.length);
+  });
 
   ngOnInit(): void {
     this.loadQueue();

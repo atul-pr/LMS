@@ -1,8 +1,3 @@
-// Include theming for Angular Material with `mat.theme()`.
-// This Sass mixin will define CSS variables that are used for styling Angular Material
-// components according to the Material 3 design spec.
-// Learn more about theming and how to use it for your application's
-// custom components at https://material.angular.dev/guide/theming
 @use '@angular/material' as mat;
 
 html {
@@ -13,27 +8,288 @@ html {
         primary: mat.$azure-palette,
         tertiary: mat.$blue-palette,
       ),
-      typography: Roboto,
-      density: 0,
+      typography: Inter,
+      density: -1,
     )
   );
 }
 
+:root {
+  --crm-bg: #f6f8fb;
+  --crm-surface: #ffffff;
+  --crm-surface-muted: #f8fafc;
+  --crm-border: #e2e8f0;
+  --crm-border-strong: #cbd5e1;
+  --crm-sidebar-bg: #0f172a;
+  --crm-sidebar-border: rgba(148, 163, 184, 0.16);
+  --crm-sidebar-text: #cbd5e1;
+  --crm-sidebar-muted: #94a3b8;
+  --crm-sidebar-hover: rgba(148, 163, 184, 0.12);
+  --crm-sidebar-active: rgba(37, 99, 235, 0.24);
+  --crm-accent: #2563eb;
+  --crm-accent-strong: #1d4ed8;
+  --crm-accent-soft: #eff6ff;
+  --crm-text-primary: #0f172a;
+  --crm-text-secondary: #475569;
+  --crm-text-muted: #64748b;
+  --crm-success-bg: #dcfce7;
+  --crm-success-fg: #166534;
+  --crm-warn-bg: #fef3c7;
+  --crm-warn-fg: #92400e;
+  --crm-danger-bg: #fee2e2;
+  --crm-danger-fg: #991b1b;
+  --crm-info-bg: #e0f2fe;
+  --crm-info-fg: #075985;
+  --crm-violet-bg: #ede9fe;
+  --crm-violet-fg: #5b21b6;
+  --crm-radius-md: 10px;
+  --crm-radius-lg: 12px;
+  --crm-shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --crm-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
+  --crm-font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --crm-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
 body {
-  // Default the application to a light color theme. This can be changed to
-  // `dark` to enable the dark color theme, or to `light dark` to defer to the
-  // user's system settings.
   color-scheme: light;
-
-  // Set a default background, font and text colors for the application using
-  // Angular Material's system-level CSS variables. Learn more about these
-  // variables at https://material.angular.dev/guide/system-variables
-  background-color: var(--mat-sys-surface);
-  color: var(--mat-sys-on-surface);
-  font: var(--mat-sys-body-medium);
-
-  // Reset the user agent margin.
+  background-color: var(--crm-bg);
+  color: var(--crm-text-primary);
+  font-family: var(--crm-font-sans);
   margin: 0;
   height: 100%;
+  -webkit-font-smoothing: antialiased;
 }
-/* You can add global styles to this file, and also import other style files */
+
+.mat-mdc-card.mdc-card--outlined {
+  background-color: var(--crm-surface);
+  border: 1px solid var(--crm-border);
+  border-radius: var(--crm-radius-lg);
+  box-shadow: var(--crm-shadow-xs);
+}
+
+.mat-mdc-card-title {
+  font-size: 1.05rem !important;
+  font-weight: 600 !important;
+  color: var(--crm-text-primary);
+  letter-spacing: -0.01em;
+}
+
+.mat-mdc-card-subtitle {
+  font-size: 0.84rem !important;
+  color: var(--crm-text-muted) !important;
+}
+
+table.mat-mdc-table {
+  width: 100%;
+  background: transparent;
+}
+
+table.mat-mdc-table th.mat-mdc-header-cell {
+  background-color: var(--crm-surface-muted);
+  color: var(--crm-text-muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  border-bottom: 1px solid var(--crm-border);
+  white-space: nowrap;
+}
+
+table.mat-mdc-table td.mat-mdc-cell {
+  font-size: 0.875rem;
+  color: var(--crm-text-primary);
+  border-bottom: 1px solid #f1f5f9;
+}
+
+table.mat-mdc-table tr.mat-mdc-row:hover td.mat-mdc-cell {
+  background-color: #f8fafc;
+}
+
+.mat-mdc-chip {
+  font-size: 0.73rem !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.02em;
+  --mdc-chip-container-height: 24px;
+}
+
+.crm-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.crm-page-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+}
+
+.crm-page-header h1,
+.crm-page-header h2 {
+  margin: 0;
+  font-size: 1.45rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--crm-text-primary);
+}
+
+.crm-page-subtitle {
+  margin: 3px 0 0;
+  font-size: 0.875rem;
+  color: var(--crm-text-muted);
+}
+
+.crm-header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.crm-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 14px;
+}
+
+.crm-kpi-card {
+  background: var(--crm-surface);
+  border: 1px solid var(--crm-border);
+  border-radius: var(--crm-radius-md);
+  padding: 14px 16px;
+  box-shadow: var(--crm-shadow-xs);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.crm-kpi-label {
+  font-size: 0.74rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.045em;
+  color: var(--crm-text-muted);
+}
+
+.crm-kpi-value {
+  font-size: 1.35rem;
+  font-weight: 700;
+  color: var(--crm-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.crm-kpi-meta {
+  font-size: 0.78rem;
+  color: var(--crm-text-secondary);
+}
+
+.crm-mono {
+  font-family: var(--crm-font-mono);
+  font-size: 0.82rem;
+  letter-spacing: -0.01em;
+}
+
+.crm-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.crm-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 0.73rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.crm-pill--success {
+  background: var(--crm-success-bg);
+  color: var(--crm-success-fg);
+}
+
+.crm-pill--warn {
+  background: var(--crm-warn-bg);
+  color: var(--crm-warn-fg);
+}
+
+.crm-pill--danger {
+  background: var(--crm-danger-bg);
+  color: var(--crm-danger-fg);
+}
+
+.crm-pill--info {
+  background: var(--crm-info-bg);
+  color: var(--crm-info-fg);
+}
+
+.crm-pill--neutral {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.crm-record-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(290px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.crm-record-main,
+.crm-record-rail {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.crm-kv-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 14px 18px;
+}
+
+.crm-kv-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.crm-kv-label {
+  font-size: 0.73rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--crm-text-muted);
+}
+
+.crm-kv-value {
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--crm-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.crm-empty-state {
+  text-align: center;
+  padding: 28px 16px;
+  color: var(--crm-text-muted);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 1080px) {
+  .crm-record-layout {
+    grid-template-columns: 1fr;
+  }
+}

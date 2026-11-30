@@ -33,9 +33,34 @@
   padding-top: 8px;
 }
 
-.repayment-form button {
+.repayment-form button,
+.writeoff-form button {
   margin-top: 8px;
   height: 44px;
+}
+
+.writeoff-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.writeoff-reason {
+  flex: 1 1 320px;
+}
+
+.quote-box {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 6px;
+  background-color: rgba(25, 118, 210, 0.08);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  font-size: 0.9rem;
 }
 
 .idempotency-hint,

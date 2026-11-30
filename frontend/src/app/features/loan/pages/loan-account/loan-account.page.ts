@@ -16,8 +16,10 @@ import { AuthService } from '../../../../core/auth/auth.service';
 import { InstallmentStatusChipComponent } from '../../components/installment-status-chip/installment-status-chip.component';
 import {
   EmiScheduleItem,
+  ForeclosureQuote,
   LoanAccount,
   PaymentMethod,
+  RepaymentMode,
   RepaymentResponse,
 } from '../../models/loan-account.model';
 import { LoanService } from '../../services/loan.service';
@@ -61,6 +63,9 @@ export class LoanAccountPageComponent implements OnInit {
   protected readonly activeIdempotencyKey = signal<string | null>(null);
   protected readonly retryMode = signal(false);
   protected readonly lastRepayment = signal<RepaymentResponse | null>(null);
+  protected readonly foreclosureQuote = signal<ForeclosureQuote | null>(null);
+  protected readonly loadingQuote = signal(false);
+  protected readonly writingOff = signal(false);
 
   protected readonly displayedColumns = [
     'installmentNumber',
@@ -81,9 +86,21 @@ export class LoanAccountPageComponent implements OnInit {
     'MANUAL',
   ];
 
+  protected readonly repaymentModes: readonly { value: RepaymentMode; label: string }[] = [
+    { value: 'REGULAR', label: 'Regular Repayment' },
+    { value: 'PART_PREPAYMENT_REDUCE_EMI', label: 'Part-Prepayment (Reduce EMI)' },
+    { value: 'PART_PREPAYMENT_REDUCE_TENURE', label: 'Part-Prepayment (Reduce Tenure)' },
+    { value: 'FORECLOSURE', label: 'Full Foreclosure Payoff' },
+  ];
+
   protected readonly repaymentForm = this.fb.nonNullable.group({
     amount: [null as unknown as number, [Validators.required, Validators.min(0.01)]],
     paymentMethod: ['UPI' as PaymentMethod, [Validators.required]],
+    mode: ['REGULAR' as RepaymentMode, [Validators.required]],
+  });
+
+  protected readonly writeOffForm = this.fb.nonNullable.group({
+    reason: ['', [Validators.required, Validators.maxLength(500)]],
   });
 
   protected readonly totalRemaining = computed(() => {
@@ -91,12 +108,28 @@ export class LoanAccountPageComponent implements OnInit {
     if (!current) {
       return 0;
     }
-    return Number((current.outstandingPrincipal + current.outstandingInterest).toFixed(2));
+    return Number(
+      (
+        current.outstandingPrincipal +
+        current.outstandingInterest +
+        (current.accruedPenalty ?? 0)
+      ).toFixed(2)
+    );
   });
 
   protected readonly canRepay = computed(() => {
     const current = this.account();
     return Boolean(current && current.status !== 'CLOSED' && current.status !== 'WRITTEN_OFF');
+  });
+
+  protected readonly canWriteOff = computed(() => {
+    const current = this.account();
+    return Boolean(
+      current &&
+        current.status === 'DELINQUENT' &&
+        current.classification === 'NPA' &&
+        this.authService.hasAnyRole?.(['ADMIN'])
+    );
   });
 
   protected readonly backRoute = computed(() => this.authService.homeRouteForCurrentUser());
@@ -135,7 +168,7 @@ export class LoanAccountPageComponent implements OnInit {
       return;
     }
 
-    const { amount, paymentMethod } = this.repaymentForm.getRawValue();
+    const { amount, paymentMethod, mode } = this.repaymentForm.getRawValue();
     const numericAmount = Number(amount);
     if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
       this.repaymentForm.controls.amount.setErrors({ min: true });
@@ -154,17 +187,22 @@ export class LoanAccountPageComponent implements OnInit {
     this.loanService
       .postRepayment(
         current.id,
-        { amount: Number(numericAmount.toFixed(2)), paymentMethod },
+        { amount: Number(numericAmount.toFixed(2)), paymentMethod, mode },
         idempotencyKey
       )
       .pipe(finalize(() => this.submittingRepayment.set(false)))
       .subscribe({
         next: (response) => {
           this.lastRepayment.set(response);
+          this.foreclosureQuote.set(null);
           this.activeIdempotencyKey.set(null);
           this.lastPayloadSignature = null;
           this.retryMode.set(false);
-          this.repaymentForm.reset({ amount: null as unknown as number, paymentMethod });
+          this.repaymentForm.reset({
+            amount: null as unknown as number,
+            paymentMethod,
+            mode: 'REGULAR',
+          });
           this.snackBar.open(
             `Repayment ${response.paymentReference} posted (${response.amount.toFixed(2)}).`,
             'Dismiss',
@@ -179,11 +217,61 @@ export class LoanAccountPageComponent implements OnInit {
       });
   }
 
+  onRepaymentModeChange(mode: RepaymentMode): void {
+    if (mode === 'FORECLOSURE') {
+      this.fetchForeclosureQuote(true);
+    }
+  }
+
+  fetchForeclosureQuote(prefillAmount = false): void {
+    const current = this.account();
+    if (!current || !this.canRepay() || this.loadingQuote()) {
+      return;
+    }
+    this.loadingQuote.set(true);
+    this.loanService
+      .getForeclosureQuote(current.id)
+      .pipe(finalize(() => this.loadingQuote.set(false)))
+      .subscribe((quote) => {
+        this.foreclosureQuote.set(quote);
+        if (prefillAmount) {
+          this.repaymentForm.patchValue({
+            mode: 'FORECLOSURE',
+            amount: quote.totalPayoffAmount,
+          });
+        }
+      });
+  }
+
+  submitWriteOff(): void {
+    const current = this.account();
+    if (!current || !this.canWriteOff() || this.writingOff()) {
+      return;
+    }
+    if (this.writeOffForm.invalid) {
+      this.writeOffForm.markAllAsTouched();
+      return;
+    }
+
+    const reason = this.writeOffForm.getRawValue().reason.trim();
+    this.writingOff.set(true);
+    this.loanService
+      .writeOffAccount(current.id, reason)
+      .pipe(finalize(() => this.writingOff.set(false)))
+      .subscribe((updated) => {
+        this.account.set(updated);
+        this.writeOffForm.reset({ reason: '' });
+        this.snackBar.open(`Account ${updated.accountNumber} written off.`, 'Dismiss', {
+          duration: 4500,
+        });
+      });
+  }
+
   private buildPayloadSignature(): string {
-    const { amount, paymentMethod } = this.repaymentForm.getRawValue();
+    const { amount, paymentMethod, mode } = this.repaymentForm.getRawValue();
     const numericAmount = Number(amount);
     const amountKey = Number.isFinite(numericAmount) ? numericAmount.toFixed(2) : '';
-    return `${paymentMethod}:${amountKey}`;
+    return `${mode}:${paymentMethod}:${amountKey}`;
   }
 
   private loadAccountData(accountId: number): void {

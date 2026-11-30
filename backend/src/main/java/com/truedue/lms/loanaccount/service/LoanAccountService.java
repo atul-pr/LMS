@@ -9,17 +9,20 @@ import com.truedue.lms.common.exception.NotFoundException;
 import com.truedue.lms.customer.service.CustomerQueryService;
 import com.truedue.lms.customer.service.CustomerQueryService.CustomerSummary;
 import com.truedue.lms.loanaccount.dto.EmiScheduleItemResponse;
+import com.truedue.lms.loanaccount.dto.ForeclosureQuoteResponse;
 import com.truedue.lms.loanaccount.dto.LoanAccountResponse;
+import com.truedue.lms.loanaccount.entity.EmiInstallment;
 import com.truedue.lms.loanaccount.entity.LoanAccount;
 import com.truedue.lms.loanaccount.entity.LoanAccountStatus;
 import com.truedue.lms.loanaccount.repository.EmiInstallmentRepository;
 import com.truedue.lms.loanaccount.repository.LoanAccountRepository;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.Set;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -29,10 +32,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Provides role-scoped read access to disbursed loan accounts and their EMI schedules.
+ * Provides role-scoped read access and payoff quotes for disbursed loan accounts and EMI schedules.
  */
 @Service
-@RequiredArgsConstructor
 public class LoanAccountService {
 
     private static final Set<String> STAFF_ROLES = Set.of(
@@ -53,6 +55,28 @@ public class LoanAccountService {
     private final LoanAccountRepository loanAccountRepository;
     private final EmiInstallmentRepository emiInstallmentRepository;
     private final CustomerQueryService customerQueryService;
+    private final Clock clock;
+
+    @Autowired
+    public LoanAccountService(
+            LoanAccountRepository loanAccountRepository,
+            EmiInstallmentRepository emiInstallmentRepository,
+            CustomerQueryService customerQueryService,
+            Clock clock
+    ) {
+        this.loanAccountRepository = loanAccountRepository;
+        this.emiInstallmentRepository = emiInstallmentRepository;
+        this.customerQueryService = customerQueryService;
+        this.clock = clock;
+    }
+
+    public LoanAccountService(
+            LoanAccountRepository loanAccountRepository,
+            EmiInstallmentRepository emiInstallmentRepository,
+            CustomerQueryService customerQueryService
+    ) {
+        this(loanAccountRepository, emiInstallmentRepository, customerQueryService, Clock.systemUTC());
+    }
 
     @Transactional(readOnly = true)
     public PagedResponse<LoanAccountResponse> listAccounts(
@@ -182,6 +206,14 @@ public class LoanAccountService {
                 .stream()
                 .map(EmiScheduleItemResponse::from)
                 .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ForeclosureQuoteResponse getForeclosureQuote(Long accountId, AuthPrincipal principal) {
+        LoanAccount account = requireAuthorizedAccount(accountId, principal);
+        List<EmiInstallment> installments = emiInstallmentRepository
+                .findByLoanAccountIdOrderByInstallmentNumberAsc(account.getId());
+        return ForeclosureQuoteCalculator.calculate(account, installments, Instant.now(clock));
     }
 
     private LoanAccount requireAuthorizedAccount(Long accountId, AuthPrincipal principal) {

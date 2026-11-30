@@ -6,6 +6,7 @@ import { KeysetPageResponse } from '../../../shared/models/keyset-page-response.
 import {
   CreateRepaymentRequest,
   EmiScheduleItem,
+  ForeclosureQuote,
   LoanAccount,
   LoanAccountStatus,
   RepaymentResponse,
@@ -51,6 +52,19 @@ export class LoanService {
   getSchedule(accountId: number): Observable<EmiScheduleItem[]> {
     return this.http.get<EmiScheduleItem[]>(
       `${this.baseUrl}/api/loan-accounts/${accountId}/schedule`
+    );
+  }
+
+  getForeclosureQuote(accountId: number): Observable<ForeclosureQuote> {
+    return this.http.get<ForeclosureQuote>(
+      `${this.baseUrl}/api/loan-accounts/${accountId}/foreclosure-quote`
+    );
+  }
+
+  writeOffAccount(accountId: number, reason: string): Observable<LoanAccount> {
+    return this.http.post<LoanAccount>(
+      `${this.baseUrl}/api/loan-accounts/${accountId}/write-off`,
+      { reason }
     );
   }
 

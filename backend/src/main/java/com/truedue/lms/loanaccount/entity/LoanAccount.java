@@ -57,6 +57,18 @@ public class LoanAccount {
     @Column(name = "outstanding_interest", nullable = false, precision = 19, scale = 2)
     private BigDecimal outstandingInterest;
 
+    @Column(name = "accrued_penalty", nullable = false, precision = 19, scale = 2)
+    private BigDecimal accruedPenalty = BigDecimal.ZERO.setScale(2);
+
+    @Column(name = "last_penalty_accrued_date")
+    private LocalDate lastPenaltyAccruedDate;
+
+    @Column(name = "write_off_reason", length = 500)
+    private String writeOffReason;
+
+    @Column(name = "written_off_at")
+    private Instant writtenOffAt;
+
     @Column(nullable = false)
     private Integer dpd = 0;
 
@@ -108,6 +120,7 @@ public class LoanAccount {
         this.tenureMonths = tenureMonths;
         this.outstandingPrincipal = principalAmount;
         this.outstandingInterest = outstandingInterest;
+        this.accruedPenalty = BigDecimal.ZERO.setScale(2);
         this.dpd = 0;
         this.status = LoanAccountStatus.ACTIVE;
         this.disbursedAt = disbursedAt;
@@ -117,7 +130,7 @@ public class LoanAccount {
     }
 
     public BigDecimal totalOutstanding() {
-        return outstandingPrincipal.add(outstandingInterest);
+        return outstandingPrincipal.add(outstandingInterest).add(accruedPenalty);
     }
 
     public void applyPayment(
@@ -126,14 +139,69 @@ public class LoanAccount {
             LocalDate nextDueDate,
             Instant now
     ) {
-        this.outstandingPrincipal = this.outstandingPrincipal.subtract(principalPaid);
-        this.outstandingInterest = this.outstandingInterest.subtract(interestPaid);
+        applyPayment(principalPaid, interestPaid, BigDecimal.ZERO, nextDueDate, now);
+    }
+
+    public void applyPayment(
+            BigDecimal principalPaid,
+            BigDecimal interestPaid,
+            BigDecimal penaltyPaid,
+            LocalDate nextDueDate,
+            Instant now
+    ) {
+        this.outstandingPrincipal = this.outstandingPrincipal.subtract(principalPaid).max(BigDecimal.ZERO);
+        this.outstandingInterest = this.outstandingInterest.subtract(interestPaid).max(BigDecimal.ZERO);
+        this.accruedPenalty = this.accruedPenalty.subtract(penaltyPaid).max(BigDecimal.ZERO);
         this.nextDueDate = nextDueDate;
         this.updatedAt = now;
         if (this.outstandingPrincipal.compareTo(BigDecimal.ZERO) == 0
-                && this.outstandingInterest.compareTo(BigDecimal.ZERO) == 0) {
+                && this.outstandingInterest.compareTo(BigDecimal.ZERO) == 0
+                && this.accruedPenalty.compareTo(BigDecimal.ZERO) == 0) {
             this.status = LoanAccountStatus.CLOSED;
             this.closedAt = now;
         }
+    }
+
+    public void applyPrepaymentAndReamortize(
+            BigDecimal principalPaid,
+            BigDecimal interestPaid,
+            BigDecimal penaltyPaid,
+            BigDecimal newOutstandingInterest,
+            int updatedRemainingTenureMonths,
+            LocalDate nextDueDate,
+            Instant now
+    ) {
+        this.outstandingPrincipal = this.outstandingPrincipal.subtract(principalPaid).max(BigDecimal.ZERO);
+        this.accruedPenalty = this.accruedPenalty.subtract(penaltyPaid).max(BigDecimal.ZERO);
+        this.outstandingInterest = newOutstandingInterest.max(BigDecimal.ZERO);
+        this.nextDueDate = nextDueDate;
+        this.updatedAt = now;
+    }
+
+    public void applyForeclosure(
+            BigDecimal principalPaid,
+            BigDecimal interestPaid,
+            BigDecimal penaltyPaid,
+            Instant now
+    ) {
+        this.outstandingPrincipal = BigDecimal.ZERO.setScale(2);
+        this.outstandingInterest = BigDecimal.ZERO.setScale(2);
+        this.accruedPenalty = BigDecimal.ZERO.setScale(2);
+        this.nextDueDate = null;
+        this.status = LoanAccountStatus.CLOSED;
+        this.closedAt = now;
+        this.updatedAt = now;
+    }
+
+    public void markWrittenOff(String reason, Instant now) {
+        this.status = LoanAccountStatus.WRITTEN_OFF;
+        this.writeOffReason = reason;
+        this.writtenOffAt = now;
+        this.closedAt = now;
+        this.nextDueDate = null;
+        this.outstandingPrincipal = BigDecimal.ZERO.setScale(2);
+        this.outstandingInterest = BigDecimal.ZERO.setScale(2);
+        this.accruedPenalty = BigDecimal.ZERO.setScale(2);
+        this.updatedAt = now;
     }
 }

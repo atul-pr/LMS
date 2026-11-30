@@ -117,6 +117,16 @@ public class EmiInstallment {
         return new Allocation(interestApplied, principalApplied);
     }
 
+    public void settleByForeclosure(BigDecimal allocatedInterest, Instant now) {
+        this.principalPaid = this.principalDue;
+        this.interestPaid = allocatedInterest.max(this.interestPaid);
+        this.interestDue = this.interestPaid;
+        this.totalDue = this.principalDue.add(this.interestDue);
+        this.status = EmiInstallmentStatus.PAID;
+        this.paidAt = now;
+        this.updatedAt = now;
+    }
+
     public record Allocation(BigDecimal interestApplied, BigDecimal principalApplied) {
     }
 }

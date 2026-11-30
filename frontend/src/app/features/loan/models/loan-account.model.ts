@@ -6,6 +6,12 @@ export type PaymentMethod = 'ACH' | 'BANK_TRANSFER' | 'UPI' | 'CARD' | 'MANUAL';
 
 export type RepaymentStatus = 'PENDING' | 'COMPLETED' | 'FAILED' | 'REVERSED';
 
+export type RepaymentMode =
+  | 'REGULAR'
+  | 'FORECLOSURE'
+  | 'PART_PREPAYMENT_REDUCE_EMI'
+  | 'PART_PREPAYMENT_REDUCE_TENURE';
+
 export interface LoanAccount {
   id: number;
   accountNumber: string;
@@ -17,14 +23,28 @@ export interface LoanAccount {
   tenureMonths: number;
   outstandingPrincipal: number;
   outstandingInterest: number;
+  accruedPenalty?: number;
   dpd: number;
+  classification?: string;
   status: LoanAccountStatus;
   disbursedAt: string;
   nextDueDate: string | null;
   closedAt: string | null;
+  writeOffReason?: string | null;
+  writtenOffAt?: string | null;
   version: number;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface ForeclosureQuote {
+  loanAccountId: number;
+  accountNumber: string;
+  quoteDate: string;
+  outstandingPrincipal: number;
+  accruedInterestDue: number;
+  accruedPenaltyDue: number;
+  totalPayoffAmount: number;
 }
 
 export interface EmiScheduleItem {
@@ -43,6 +63,7 @@ export interface EmiScheduleItem {
 export interface CreateRepaymentRequest {
   amount: number;
   paymentMethod: PaymentMethod;
+  mode?: RepaymentMode;
 }
 
 export interface RepaymentResponse {
@@ -51,11 +72,14 @@ export interface RepaymentResponse {
   amount: number;
   principalComponent: number;
   interestComponent: number;
+  penaltyComponent?: number;
+  mode?: RepaymentMode;
   paymentReference: string;
   paymentMethod: PaymentMethod;
   status: RepaymentStatus;
   outstandingPrincipal: number;
   outstandingInterest: number;
+  accruedPenalty?: number;
   accountStatus: LoanAccountStatus;
   paidAt: string;
 }

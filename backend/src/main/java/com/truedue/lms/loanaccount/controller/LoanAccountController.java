@@ -4,6 +4,7 @@ import com.truedue.lms.auth.security.AuthPrincipal;
 import com.truedue.lms.common.dto.KeysetPageResponse;
 import com.truedue.lms.common.dto.PagedResponse;
 import com.truedue.lms.loanaccount.dto.EmiScheduleItemResponse;
+import com.truedue.lms.loanaccount.dto.ForeclosureQuoteResponse;
 import com.truedue.lms.loanaccount.dto.LoanAccountResponse;
 import com.truedue.lms.loanaccount.entity.LoanAccountStatus;
 import com.truedue.lms.loanaccount.service.LoanAccountService;
@@ -70,5 +71,14 @@ public class LoanAccountController {
             @AuthenticationPrincipal AuthPrincipal principal
     ) {
         return ResponseEntity.ok(loanAccountService.getSchedule(id, principal));
+    }
+
+    @GetMapping("/{id}/foreclosure-quote")
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'LOAN_OFFICER', 'APPROVER', 'ADMIN')")
+    public ResponseEntity<ForeclosureQuoteResponse> getForeclosureQuote(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthPrincipal principal
+    ) {
+        return ResponseEntity.ok(loanAccountService.getForeclosureQuote(id, principal));
     }
 }

@@ -234,6 +234,54 @@ abstract class AbstractFullLendingFlowIntegrationTest {
                 Integer.class
         );
         assertThat(outboxCount).isEqualTo(2);
+
+        // 7. Part-prepayment (reduce tenure) + Foreclosure quote & payoff close the loan cleanly.
+        mockMvc.perform(post("/api/loan-accounts/{id}/repayments", loanAccountId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken)
+                        .header("Idempotency-Key", "it-prepay-002")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": 30000.00,
+                                  "paymentMethod": "BANK_TRANSFER",
+                                  "mode": "PART_PREPAYMENT_REDUCE_TENURE"
+                                }
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mode").value("PART_PREPAYMENT_REDUCE_TENURE"));
+
+        MvcResult quoteResult = mockMvc.perform(get("/api/loan-accounts/{id}/foreclosure-quote", loanAccountId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        BigDecimal totalPayoff = objectMapper.readTree(quoteResult.getResponse().getContentAsString())
+                .get("totalPayoffAmount")
+                .decimalValue();
+
+        mockMvc.perform(post("/api/loan-accounts/{id}/repayments", loanAccountId)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken)
+                        .header("Idempotency-Key", "it-foreclose-003")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "amount": %s,
+                                  "paymentMethod": "UPI",
+                                  "mode": "FORECLOSURE"
+                                }
+                                """.formatted(totalPayoff.toPlainString())))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.accountStatus").value("CLOSED"))
+                .andExpect(jsonPath("$.outstandingPrincipal").value(0));
+
+        BigDecimal postCloseDebits = jdbcTemplate.queryForObject(
+                "SELECT COALESCE(SUM(amount), 0) FROM ledger_entries WHERE entry_type = 'DEBIT'",
+                BigDecimal.class
+        );
+        BigDecimal postCloseCredits = jdbcTemplate.queryForObject(
+                "SELECT COALESCE(SUM(amount), 0) FROM ledger_entries WHERE entry_type = 'CREDIT'",
+                BigDecimal.class
+        );
+        assertThat(postCloseDebits).isEqualByComparingTo(postCloseCredits);
     }
 
     private void assertBalanced(List<LedgerEntry> entries, BigDecimal expectedTotal) {

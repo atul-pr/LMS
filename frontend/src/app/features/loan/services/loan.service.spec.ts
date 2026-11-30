@@ -36,6 +36,17 @@ describe('LoanService', () => {
     expect(scheduleReq.request.method).toBe('GET');
     scheduleReq.flush([]);
 
+    service.getForeclosureQuote(77).subscribe();
+    const quoteReq = httpMock.expectOne(`${environment.apiUrl}/api/loan-accounts/77/foreclosure-quote`);
+    expect(quoteReq.request.method).toBe('GET');
+    quoteReq.flush({ loanAccountId: 77, totalPayoffAmount: 40500 });
+
+    service.writeOffAccount(77, 'Delinquent NPA').subscribe();
+    const writeOffReq = httpMock.expectOne(`${environment.apiUrl}/api/loan-accounts/77/write-off`);
+    expect(writeOffReq.request.method).toBe('POST');
+    expect(writeOffReq.request.body).toEqual({ reason: 'Delinquent NPA' });
+    writeOffReq.flush({ id: 77, status: 'WRITTEN_OFF' });
+
     service
       .postRepayment(77, { amount: 250, paymentMethod: 'UPI' }, 'idem-key-123')
       .subscribe();

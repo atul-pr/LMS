@@ -31,6 +31,10 @@
           <strong>Outstanding Interest:</strong>
           {{ current.outstandingInterest | number: '1.2-2' }}
         </div>
+        <div>
+          <strong>Accrued Penalty:</strong>
+          {{ (current.accruedPenalty ?? 0) | number: '1.2-2' }}
+        </div>
         <div><strong>Total Remaining:</strong> {{ totalRemaining() | number: '1.2-2' }}</div>
         <div>
           <strong>Next Due Date:</strong>
@@ -40,6 +44,9 @@
         @if (current.closedAt) {
           <div><strong>Closed At:</strong> {{ current.closedAt | date: 'medium' }}</div>
         }
+        @if (current.writeOffReason) {
+          <div><strong>Write-Off Reason:</strong> {{ current.writeOffReason }}</div>
+        }
       </mat-card-content>
     </mat-card>
 
@@ -47,13 +54,22 @@
       <mat-card-header>
         <mat-card-title>Make a Repayment</mat-card-title>
         <mat-card-subtitle>
-          Oldest unpaid installment is settled first (interest before principal).
+          Supports regular EMI payment, part-prepayment re-amortization, and foreclosure payoff.
         </mat-card-subtitle>
       </mat-card-header>
 
       <mat-card-content>
         @if (canRepay()) {
           <form class="repayment-form" [formGroup]="repaymentForm" (ngSubmit)="submitRepayment()">
+            <mat-form-field appearance="outline">
+              <mat-label>Repayment Mode</mat-label>
+              <mat-select formControlName="mode" (valueChange)="onRepaymentModeChange($event)">
+                @for (m of repaymentModes; track m.value) {
+                  <mat-option [value]="m.value">{{ m.label }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+
             <mat-form-field appearance="outline">
               <mat-label>Amount</mat-label>
               <input
@@ -81,6 +97,15 @@
             </mat-form-field>
 
             <button
+              mat-stroked-button
+              type="button"
+              [disabled]="loadingQuote()"
+              (click)="fetchForeclosureQuote(true)"
+            >
+              {{ loadingQuote() ? 'Quoting...' : 'Get Payoff Quote' }}
+            </button>
+
+            <button
               mat-flat-button
               color="primary"
               type="submit"
@@ -96,6 +121,16 @@
             </button>
           </form>
 
+          @if (foreclosureQuote(); as quote) {
+            <div class="quote-box">
+              <strong>Foreclosure Payoff Quote ({{ quote.quoteDate }}):</strong>
+              <span>Principal: {{ quote.outstandingPrincipal | number: '1.2-2' }}</span>
+              <span>Accrued Interest: {{ quote.accruedInterestDue | number: '1.2-2' }}</span>
+              <span>Penalty: {{ quote.accruedPenaltyDue | number: '1.2-2' }}</span>
+              <strong>Total Payoff: {{ quote.totalPayoffAmount | number: '1.2-2' }}</strong>
+            </div>
+          }
+
           @if (activeIdempotencyKey(); as key) {
             <p class="idempotency-hint">Idempotency-Key: {{ key }}</p>
           }
@@ -105,7 +140,8 @@
               Last posted: {{ latest.paymentReference }} — Total
               {{ latest.amount | number: '1.2-2' }} (Principal:
               {{ latest.principalComponent | number: '1.2-2' }}, Interest:
-              {{ latest.interestComponent | number: '1.2-2' }})
+              {{ latest.interestComponent | number: '1.2-2' }}, Penalty:
+              {{ (latest.penaltyComponent ?? 0) | number: '1.2-2' }})
             </p>
           }
         } @else {
@@ -115,6 +151,33 @@
         }
       </mat-card-content>
     </mat-card>
+
+    @if (canWriteOff()) {
+      <mat-card appearance="outlined">
+        <mat-card-header>
+          <mat-card-title>Admin Write-Off (NPA)</mat-card-title>
+          <mat-card-subtitle>
+            Write off this delinquent NPA loan account and post balanced expense ledger entries.
+          </mat-card-subtitle>
+        </mat-card-header>
+        <mat-card-content>
+          <form class="writeoff-form" [formGroup]="writeOffForm" (ngSubmit)="submitWriteOff()">
+            <mat-form-field appearance="outline" class="writeoff-reason">
+              <mat-label>Write-Off Reason</mat-label>
+              <input matInput formControlName="reason" placeholder="Unrecoverable NPA > 90 DPD" />
+            </mat-form-field>
+            <button
+              mat-flat-button
+              color="warn"
+              type="submit"
+              [disabled]="writingOff() || writeOffForm.invalid"
+            >
+              {{ writingOff() ? 'Writing Off...' : 'Write Off Account' }}
+            </button>
+          </form>
+        </mat-card-content>
+      </mat-card>
+    }
 
     <mat-card appearance="outlined">
       <mat-card-header>

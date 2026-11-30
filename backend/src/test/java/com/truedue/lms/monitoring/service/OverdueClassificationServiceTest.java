@@ -7,9 +7,16 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import com.truedue.lms.audit.service.AuditService;
 import com.truedue.lms.common.outbox.OutboxService;
+import com.truedue.lms.ledger.entity.LedgerAccount;
+import com.truedue.lms.ledger.entity.LedgerAccountType;
+import com.truedue.lms.ledger.repository.LedgerAccountRepository;
+import com.truedue.lms.ledger.repository.LedgerEntryRepository;
+import com.truedue.lms.ledger.service.DoubleEntryLedgerService;
+import com.truedue.lms.ledger.service.LedgerService;
 import com.truedue.lms.monitoring.config.MonitoringProperties;
 import com.truedue.lms.monitoring.config.SchedulingConfig;
 import com.truedue.lms.monitoring.domain.OverdueClassification;
@@ -17,16 +24,17 @@ import com.truedue.lms.monitoring.job.OverdueClassificationJob;
 import com.truedue.lms.monitoring.service.OverdueClassificationService.ClassificationRunSummary;
 import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
+import java.math.BigDecimal;
 import java.sql.Date;
 import java.sql.PreparedStatement;
 import java.sql.SQLException;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,6 +47,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.junit.jupiter.SpringJUnitConfig;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
@@ -47,7 +56,8 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
         "truedue.monitoring.classification-cron=-",
         "truedue.monitoring.chunk-size=1000",
         "truedue.monitoring.lock-at-most-for=PT5M",
-        "truedue.monitoring.lock-at-least-for=PT10S"
+        "truedue.monitoring.lock-at-least-for=PT10S",
+        "truedue.monitoring.penalty-annual-rate-percent=18.0000"
 })
 class OverdueClassificationServiceTest {
 
@@ -66,9 +76,12 @@ class OverdueClassificationServiceTest {
     @Autowired
     private AuditService auditService;
 
+    @Autowired
+    private LedgerService ledgerService;
+
     @BeforeEach
     void cleanDatabase() {
-        reset(auditService);
+        reset(auditService, ledgerService);
         jdbcTemplate.execute("DELETE FROM shedlock");
         jdbcTemplate.execute("DELETE FROM loan_classification_history");
         jdbcTemplate.execute("DELETE FROM emi_schedule");
@@ -224,6 +237,55 @@ class OverdueClassificationServiceTest {
         );
     }
 
+    @Test
+    void accruesDailyPenaltyOncePerDayAndPostsBalancedLedgerLines() {
+        long overdueId = insertLoanAccount("LN-PEN-1", 5, "DELINQUENT", "SMA_0");
+        jdbcTemplate.update(
+                "INSERT INTO emi_schedule (loan_account_id, installment_number, due_date, total_due, principal_paid, interest_paid, status) "
+                        + "VALUES (?, 1, ?, 10000.00, 0.00, 0.00, 'PENDING')",
+                overdueId, Date.valueOf(TODAY.minusDays(5))
+        );
+
+        ClassificationRunSummary firstRun = overdueClassificationService.classifyActiveAccounts();
+        assertThat(firstRun.penaltiesAccrued()).isEqualTo(1);
+
+        // 10000 * 18% / 365 = 4.93
+        BigDecimal accrued = jdbcTemplate.queryForObject(
+                "SELECT accrued_penalty FROM loan_accounts WHERE id = ?",
+                BigDecimal.class,
+                overdueId
+        );
+        assertThat(accrued).isEqualByComparingTo("4.93");
+
+        verify(ledgerService, times(1)).postTransaction(
+                eq("PENALTY-LN-PEN-1-" + TODAY),
+                eq(List.of(
+                        new LedgerService.Line(
+                                Config.PENALTY_RECEIVABLE,
+                                LedgerAccountType.ASSET == LedgerAccountType.ASSET
+                                        ? com.truedue.lms.ledger.entity.LedgerEntryType.DEBIT
+                                        : null,
+                                new BigDecimal("4.93")
+                        ),
+                        new LedgerService.Line(
+                                Config.PENALTY_INCOME,
+                                com.truedue.lms.ledger.entity.LedgerEntryType.CREDIT,
+                                new BigDecimal("4.93")
+                        )
+                ))
+        );
+
+        // Second run on the same calendar day must not double-accrue penalty
+        ClassificationRunSummary secondRun = overdueClassificationService.classifyActiveAccounts();
+        assertThat(secondRun.penaltiesAccrued()).isZero();
+        BigDecimal afterSecondRun = jdbcTemplate.queryForObject(
+                "SELECT accrued_penalty FROM loan_accounts WHERE id = ?",
+                BigDecimal.class,
+                overdueId
+        );
+        assertThat(afterSecondRun).isEqualByComparingTo("4.93");
+    }
+
     private long insertLoanAccount(String number, int dpd, String status, String classification) {
         jdbcTemplate.update(
                 "INSERT INTO loan_accounts (account_number, dpd, status, classification) VALUES (?, ?, ?, ?)",
@@ -269,12 +331,14 @@ class OverdueClassificationServiceTest {
                     """);
             init.execute("""
                     CREATE TABLE IF NOT EXISTS loan_accounts (
-                        id             BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
-                        account_number VARCHAR(40) NOT NULL UNIQUE,
-                        dpd            INTEGER NOT NULL DEFAULT 0,
-                        status         VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
-                        classification VARCHAR(20) NOT NULL DEFAULT 'STANDARD',
-                        updated_at     TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+                        id                        BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                        account_number            VARCHAR(40) NOT NULL UNIQUE,
+                        dpd                       INTEGER NOT NULL DEFAULT 0,
+                        status                    VARCHAR(20) NOT NULL DEFAULT 'ACTIVE',
+                        classification            VARCHAR(20) NOT NULL DEFAULT 'STANDARD',
+                        accrued_penalty           DECIMAL(19, 2) NOT NULL DEFAULT 0.00,
+                        last_penalty_accrued_date DATE,
+                        updated_at                TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
                     )
                     """);
             init.execute("""
@@ -283,6 +347,9 @@ class OverdueClassificationServiceTest {
                         loan_account_id    BIGINT NOT NULL,
                         installment_number INTEGER NOT NULL,
                         due_date           DATE NOT NULL,
+                        total_due          DECIMAL(19, 2) NOT NULL DEFAULT 0.00,
+                        principal_paid     DECIMAL(19, 2) NOT NULL DEFAULT 0.00,
+                        interest_paid      DECIMAL(19, 2) NOT NULL DEFAULT 0.00,
                         status             VARCHAR(20) NOT NULL
                     )
                     """);
@@ -325,6 +392,28 @@ class OverdueClassificationServiceTest {
             return mock(OutboxService.class);
         }
 
+        static final LedgerAccount PENALTY_RECEIVABLE = buildLedgerAccount(10L, "PENALTY_RECEIVABLE", LedgerAccountType.ASSET);
+        static final LedgerAccount PENALTY_INCOME = buildLedgerAccount(11L, "PENALTY_INCOME", LedgerAccountType.INCOME);
+
+        private static LedgerAccount buildLedgerAccount(Long id, String code, LedgerAccountType type) {
+            LedgerAccount account = new LedgerAccount(code, code, type, null, FIXED_NOW);
+            ReflectionTestUtils.setField(account, "id", id);
+            return account;
+        }
+
+        @Bean
+        LedgerAccountRepository ledgerAccountRepository() {
+            LedgerAccountRepository repo = mock(LedgerAccountRepository.class);
+            when(repo.findByCode("PENALTY_RECEIVABLE")).thenReturn(Optional.of(PENALTY_RECEIVABLE));
+            when(repo.findByCode("PENALTY_INCOME")).thenReturn(Optional.of(PENALTY_INCOME));
+            return repo;
+        }
+
+        @Bean
+        LedgerService ledgerService() {
+            return mock(LedgerService.class);
+        }
+
         @Bean
         OverdueClassificationService overdueClassificationService(
                 JdbcTemplate jdbcTemplate,
@@ -332,6 +421,8 @@ class OverdueClassificationServiceTest {
                 AuditService auditService,
                 OutboxService outboxService,
                 MonitoringProperties monitoringProperties,
+                LedgerAccountRepository ledgerAccountRepository,
+                LedgerService ledgerService,
                 Clock clock
         ) {
             return new OverdueClassificationService(
@@ -340,6 +431,8 @@ class OverdueClassificationServiceTest {
                     auditService,
                     outboxService,
                     monitoringProperties,
+                    ledgerAccountRepository,
+                    ledgerService,
                     clock
             );
         }

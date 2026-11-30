@@ -49,6 +49,7 @@ truedue:
     chunk-size: ${MONITORING_CHUNK_SIZE:1000}
     lock-at-most-for: ${MONITORING_LOCK_AT_MOST_FOR:PT30M}
     lock-at-least-for: ${MONITORING_LOCK_AT_LEAST_FOR:PT1M}
+    penalty-annual-rate-percent: ${PENALTY_ANNUAL_RATE_PERCENT:18.0000}
   outbox:
     publish-fixed-delay-ms: ${OUTBOX_PUBLISH_DELAY_MS:5000}
     batch-size: ${OUTBOX_BATCH_SIZE:20}

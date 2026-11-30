@@ -9,7 +9,10 @@ import { LoanService } from '../../services/loan.service';
 import { LoanAccountPageComponent } from './loan-account.page';
 
 describe('LoanAccountPageComponent', () => {
-  function buildAccount(status: LoanAccount['status'] = 'ACTIVE'): LoanAccount {
+  function buildAccount(
+    status: LoanAccount['status'] = 'ACTIVE',
+    classification = 'STANDARD'
+  ): LoanAccount {
     return {
       id: 77,
       accountNumber: 'LN-100077',
@@ -21,7 +24,9 @@ describe('LoanAccountPageComponent', () => {
       tenureMonths: 2,
       outstandingPrincipal: status === 'CLOSED' ? 0 : 600,
       outstandingInterest: status === 'CLOSED' ? 0 : 80,
-      dpd: 0,
+      accruedPenalty: 15,
+      dpd: status === 'DELINQUENT' ? 95 : 0,
+      classification,
       status,
       disbursedAt: '2026-11-29T12:00:00Z',
       nextDueDate: status === 'CLOSED' ? null : '2027-01-29',
@@ -61,8 +66,11 @@ describe('LoanAccountPageComponent', () => {
 
   async function setup(options?: {
     status?: LoanAccount['status'];
+    classification?: string;
+    isAdmin?: boolean;
     schedule?: EmiScheduleItem[];
     postRepayment?: ReturnType<typeof vi.fn>;
+    writeOffAccount?: ReturnType<typeof vi.fn>;
   }) {
     let keyCounter = 0;
     const postRepaymentSpy =
@@ -95,13 +103,29 @@ describe('LoanAccountPageComponent', () => {
         { provide: MatSnackBar, useValue: { open: vi.fn() } },
         {
           provide: AuthService,
-          useValue: { homeRouteForCurrentUser: () => '/home/customer' },
+          useValue: {
+            homeRouteForCurrentUser: () => '/home/customer',
+            hasAnyRole: (roles: readonly string[]) => Boolean(options?.isAdmin && roles.includes('ADMIN')),
+          },
         },
         {
           provide: LoanService,
           useValue: {
-            getAccount: () => of(buildAccount(options?.status ?? 'ACTIVE')),
+            getAccount: () => of(buildAccount(options?.status ?? 'ACTIVE', options?.classification ?? 'STANDARD')),
             getSchedule: () => of(options?.schedule ?? scheduleRows),
+            getForeclosureQuote: () =>
+              of({
+                loanAccountId: 77,
+                accountNumber: 'LN-100077',
+                quoteDate: '2026-12-01',
+                outstandingPrincipal: 600,
+                accruedInterestDue: 40,
+                accruedPenaltyDue: 15,
+                totalPayoffAmount: 655,
+              }),
+            writeOffAccount:
+              options?.writeOffAccount ??
+              vi.fn(() => of(buildAccount('WRITTEN_OFF', 'NPA'))),
             postRepayment: postRepaymentSpy,
             createIdempotencyKey: () => `rep-key-${++keyCounter}`,
           },
@@ -235,5 +259,29 @@ describe('LoanAccountPageComponent', () => {
     expect(el.querySelector('cdk-virtual-scroll-viewport')).not.toBeNull();
     expect(el.querySelectorAll('.emi-virtual-row').length).toBeLessThan(60);
     expect(el.textContent).toContain('60 installments');
+  });
+
+  it('fetches foreclosure payoff quote and supports ADMIN NPA write-off', async () => {
+    const writeOffSpy = vi.fn(() => of(buildAccount('WRITTEN_OFF', 'NPA')));
+    const { fixture } = await setup({
+      status: 'DELINQUENT',
+      classification: 'NPA',
+      isAdmin: true,
+      writeOffAccount: writeOffSpy,
+    });
+    const el = fixture.nativeElement as HTMLElement;
+
+    const comp = fixture.componentInstance;
+    comp.fetchForeclosureQuote(true);
+    fixture.detectChanges();
+
+    expect(el.textContent).toContain('655.00');
+    expect(el.textContent).toContain('Admin Write-Off (NPA)');
+
+    comp['writeOffForm'].setValue({ reason: 'Unrecoverable default' });
+    comp.submitWriteOff();
+    fixture.detectChanges();
+
+    expect(writeOffSpy).toHaveBeenCalledWith(77, 'Unrecoverable default');
   });
 });

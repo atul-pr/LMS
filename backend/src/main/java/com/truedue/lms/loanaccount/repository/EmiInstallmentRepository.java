@@ -7,4 +7,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface EmiInstallmentRepository extends JpaRepository<EmiInstallment, Long> {
 
     List<EmiInstallment> findByLoanAccountIdOrderByInstallmentNumberAsc(Long loanAccountId);
+
+    void deleteAllByLoanAccountIdAndInstallmentNumberGreaterThanEqual(
+            Long loanAccountId,
+            Integer installmentNumber
+    );
 }

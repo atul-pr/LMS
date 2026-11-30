@@ -19,7 +19,13 @@ import com.truedue.lms.ledger.repository.LedgerAccountRepository;
 import com.truedue.lms.ledger.service.LedgerService;
 import com.truedue.lms.ledger.service.LedgerService.Line;
 import com.truedue.lms.loanaccount.dto.CreateRepaymentRequest;
+import com.truedue.lms.loanaccount.dto.ForeclosureQuoteResponse;
 import com.truedue.lms.loanaccount.dto.RepaymentResponse;
+import com.truedue.lms.loanaccount.emi.EmiCalculator;
+import com.truedue.lms.loanaccount.emi.EmiScheduleRow;
+import com.truedue.lms.loanaccount.emi.ReducingBalanceEmiCalculator;
+import com.truedue.lms.loanaccount.emi.ReducingBalanceScheduleGenerator;
+import com.truedue.lms.loanaccount.emi.ScheduleGenerator;
 import com.truedue.lms.loanaccount.entity.EmiInstallment;
 import com.truedue.lms.loanaccount.entity.EmiInstallmentStatus;
 import com.truedue.lms.loanaccount.entity.IdempotencyRecord;
@@ -27,6 +33,7 @@ import com.truedue.lms.loanaccount.entity.LoanAccount;
 import com.truedue.lms.loanaccount.entity.LoanAccountStatus;
 import com.truedue.lms.loanaccount.entity.PaymentMethod;
 import com.truedue.lms.loanaccount.entity.Repayment;
+import com.truedue.lms.loanaccount.entity.RepaymentMode;
 import com.truedue.lms.loanaccount.entity.RepaymentStatus;
 import com.truedue.lms.loanaccount.repository.EmiInstallmentRepository;
 import com.truedue.lms.loanaccount.repository.IdempotencyRecordRepository;
@@ -41,6 +48,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
@@ -48,7 +56,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -56,17 +64,18 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Processes loan repayments under pessimistic account locking with idempotency,
- * oldest-first interest-then-principal allocation, balanced ledger posting, and auditing.
+ * regular/foreclosure/part-prepayment modes, balanced ledger posting, and auditing.
  */
 @Service
-@RequiredArgsConstructor
 public class RepaymentService {
 
     static final String CASH_CODE = "CASH";
     static final String LOAN_RECEIVABLE_CODE = "LOAN_RECEIVABLE";
     static final String INTEREST_INCOME_CODE = "INTEREST_INCOME";
+    static final String PENALTY_RECEIVABLE_CODE = "PENALTY_RECEIVABLE";
     static final Duration IDEMPOTENCY_TTL = Duration.ofHours(24);
     private static final int MAX_IDEMPOTENCY_KEY_LENGTH = 128;
+    private static final BigDecimal ZERO_MONEY = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
 
     private static final Set<String> STAFF_ROLES = Set.of(
             RoleName.LOAN_OFFICER.name(),
@@ -83,8 +92,71 @@ public class RepaymentService {
     private final LedgerService ledgerService;
     private final AuditService auditService;
     private final OutboxService outboxService;
+    private final EmiCalculator emiCalculator;
+    private final ScheduleGenerator scheduleGenerator;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+
+    @Autowired
+    public RepaymentService(
+            LoanAccountRepository loanAccountRepository,
+            EmiInstallmentRepository emiInstallmentRepository,
+            RepaymentRepository repaymentRepository,
+            IdempotencyRecordRepository idempotencyRecordRepository,
+            CustomerQueryService customerQueryService,
+            LedgerAccountRepository ledgerAccountRepository,
+            LedgerService ledgerService,
+            AuditService auditService,
+            OutboxService outboxService,
+            EmiCalculator emiCalculator,
+            ScheduleGenerator scheduleGenerator,
+            ObjectMapper objectMapper,
+            Clock clock
+    ) {
+        this.loanAccountRepository = loanAccountRepository;
+        this.emiInstallmentRepository = emiInstallmentRepository;
+        this.repaymentRepository = repaymentRepository;
+        this.idempotencyRecordRepository = idempotencyRecordRepository;
+        this.customerQueryService = customerQueryService;
+        this.ledgerAccountRepository = ledgerAccountRepository;
+        this.ledgerService = ledgerService;
+        this.auditService = auditService;
+        this.outboxService = outboxService;
+        this.emiCalculator = emiCalculator;
+        this.scheduleGenerator = scheduleGenerator;
+        this.objectMapper = objectMapper;
+        this.clock = clock;
+    }
+
+    public RepaymentService(
+            LoanAccountRepository loanAccountRepository,
+            EmiInstallmentRepository emiInstallmentRepository,
+            RepaymentRepository repaymentRepository,
+            IdempotencyRecordRepository idempotencyRecordRepository,
+            CustomerQueryService customerQueryService,
+            LedgerAccountRepository ledgerAccountRepository,
+            LedgerService ledgerService,
+            AuditService auditService,
+            OutboxService outboxService,
+            ObjectMapper objectMapper,
+            Clock clock
+    ) {
+        this(
+                loanAccountRepository,
+                emiInstallmentRepository,
+                repaymentRepository,
+                idempotencyRecordRepository,
+                customerQueryService,
+                ledgerAccountRepository,
+                ledgerService,
+                auditService,
+                outboxService,
+                new ReducingBalanceEmiCalculator(),
+                new ReducingBalanceScheduleGenerator(new ReducingBalanceEmiCalculator()),
+                objectMapper,
+                clock
+        );
+    }
 
     /**
      * Records a repayment on the target loan account atomically and idempotently.
@@ -99,8 +171,9 @@ public class RepaymentService {
         String normalizedKey = validateIdempotencyKey(idempotencyKey);
         BigDecimal normalizedAmount = normalizeAmount(request);
         PaymentMethod paymentMethod = resolvePaymentMethod(request);
+        RepaymentMode mode = resolveMode(request);
         String requestPath = "/api/loan-accounts/" + loanAccountId + "/repayments";
-        String requestHash = hashRequest(normalizedAmount, paymentMethod);
+        String requestHash = hashRequest(normalizedAmount, paymentMethod, mode);
 
         Optional<IdempotencyRecord> fastReplay = idempotencyRecordRepository.findByIdempotencyKey(normalizedKey);
         if (fastReplay.isPresent()) {
@@ -127,41 +200,25 @@ public class RepaymentService {
             );
         }
 
+        Instant now = Instant.now(clock);
         List<EmiInstallment> installments = emiInstallmentRepository
                 .findByLoanAccountIdOrderByInstallmentNumberAsc(account.getId());
-
-        BigDecimal scheduleRemaining = installments.stream()
-                .map(EmiInstallment::remainingTotal)
-                .reduce(BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP), BigDecimal::add);
-        BigDecimal totalOutstanding = account.totalOutstanding().min(scheduleRemaining);
-
-        if (normalizedAmount.compareTo(totalOutstanding) > 0) {
-            throw new BadRequestException(
-                    "OVERPAYMENT_NOT_ALLOWED",
-                    "Repayment amount " + normalizedAmount + " exceeds outstanding balance " + totalOutstanding
-            );
-        }
-
-        Instant now = Instant.now(clock);
-        AllocationSummary allocation = allocateInstallments(installments, normalizedAmount, now);
-        LocalDate nextDueDate = findNextDueDate(installments);
 
         Map<String, Object> oldSnapshot = Map.of(
                 "status", account.getStatus().name(),
                 "outstandingPrincipal", account.getOutstandingPrincipal(),
-                "outstandingInterest", account.getOutstandingInterest()
+                "outstandingInterest", account.getOutstandingInterest(),
+                "accruedPenalty", account.getAccruedPenalty()
         );
 
-        account.applyPayment(
-                allocation.principalPaid(),
-                allocation.interestPaid(),
-                nextDueDate,
-                now
-        );
+        AllocationSummary allocation = switch (mode) {
+            case REGULAR -> processRegularPayment(account, installments, normalizedAmount, now);
+            case FORECLOSURE -> processForeclosure(account, installments, normalizedAmount, now);
+            case PART_PREPAYMENT_REDUCE_EMI, PART_PREPAYMENT_REDUCE_TENURE ->
+                    processPartPrepayment(account, installments, normalizedAmount, mode, now);
+        };
 
-        emiInstallmentRepository.saveAll(installments);
         LoanAccount savedAccount = loanAccountRepository.save(account);
-
         String paymentReference = generatePaymentReference();
         Repayment savedRepayment = repaymentRepository.save(new Repayment(
                 savedAccount.getId(),
@@ -169,6 +226,8 @@ public class RepaymentService {
                 normalizedAmount,
                 allocation.principalPaid(),
                 allocation.interestPaid(),
+                allocation.penaltyPaid(),
+                mode,
                 paymentReference,
                 paymentMethod,
                 RepaymentStatus.COMPLETED,
@@ -177,15 +236,18 @@ public class RepaymentService {
 
         postLedgerEntries(paymentReference, normalizedAmount, allocation);
 
-        Map<String, Object> newSnapshot = Map.of(
-                "repaymentId", savedRepayment.getId(),
-                "paymentReference", paymentReference,
-                "amount", normalizedAmount,
-                "principalComponent", allocation.principalPaid(),
-                "interestComponent", allocation.interestPaid(),
-                "status", savedAccount.getStatus().name(),
-                "outstandingPrincipal", savedAccount.getOutstandingPrincipal(),
-                "outstandingInterest", savedAccount.getOutstandingInterest()
+        Map<String, Object> newSnapshot = Map.ofEntries(
+                Map.entry("repaymentId", savedRepayment.getId()),
+                Map.entry("paymentReference", paymentReference),
+                Map.entry("mode", mode.name()),
+                Map.entry("amount", normalizedAmount),
+                Map.entry("principalComponent", allocation.principalPaid()),
+                Map.entry("interestComponent", allocation.interestPaid()),
+                Map.entry("penaltyComponent", allocation.penaltyPaid()),
+                Map.entry("status", savedAccount.getStatus().name()),
+                Map.entry("outstandingPrincipal", savedAccount.getOutstandingPrincipal()),
+                Map.entry("outstandingInterest", savedAccount.getOutstandingInterest()),
+                Map.entry("accruedPenalty", savedAccount.getAccruedPenalty())
         );
         auditService.record(
                 "LOAN_ACCOUNT",
@@ -204,6 +266,7 @@ public class RepaymentService {
                 savedRepayment,
                 savedAccount.getOutstandingPrincipal(),
                 savedAccount.getOutstandingInterest(),
+                savedAccount.getAccruedPenalty(),
                 savedAccount.getStatus()
         );
 
@@ -221,14 +284,245 @@ public class RepaymentService {
         return new RepaymentResult(HttpStatus.CREATED.value(), response);
     }
 
+    private AllocationSummary processRegularPayment(
+            LoanAccount account,
+            List<EmiInstallment> installments,
+            BigDecimal normalizedAmount,
+            Instant now
+    ) {
+        BigDecimal scheduleRemaining = installments.stream()
+                .map(EmiInstallment::remainingTotal)
+                .reduce(ZERO_MONEY, BigDecimal::add);
+        BigDecimal maxPayable = account.totalOutstanding().min(scheduleRemaining.add(account.getAccruedPenalty()));
+
+        if (normalizedAmount.compareTo(maxPayable) > 0) {
+            throw new BadRequestException(
+                    "OVERPAYMENT_NOT_ALLOWED",
+                    "Repayment amount " + normalizedAmount + " exceeds outstanding balance " + maxPayable
+            );
+        }
+
+        BigDecimal penaltyPaid = normalizedAmount.min(account.getAccruedPenalty()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal remainingAfterPenalty = normalizedAmount.subtract(penaltyPaid);
+
+        AllocationSummary installmentAllocation = allocateInstallments(installments, remainingAfterPenalty, now);
+        LocalDate nextDueDate = findNextDueDate(installments);
+        account.applyPayment(
+                installmentAllocation.principalPaid(),
+                installmentAllocation.interestPaid(),
+                penaltyPaid,
+                nextDueDate,
+                now
+        );
+        emiInstallmentRepository.saveAll(installments);
+
+        return new AllocationSummary(
+                installmentAllocation.firstInstallmentId(),
+                installmentAllocation.interestPaid(),
+                installmentAllocation.principalPaid(),
+                penaltyPaid
+        );
+    }
+
+    private AllocationSummary processForeclosure(
+            LoanAccount account,
+            List<EmiInstallment> installments,
+            BigDecimal normalizedAmount,
+            Instant now
+    ) {
+        ForeclosureQuoteResponse quote = ForeclosureQuoteCalculator.calculate(account, installments, now);
+        if (normalizedAmount.compareTo(quote.totalPayoffAmount()) != 0) {
+            throw new BadRequestException(
+                    "INVALID_FORECLOSURE_AMOUNT",
+                    "Foreclosure payment (%s) must equal exact payoff quote (%s)"
+                            .formatted(normalizedAmount, quote.totalPayoffAmount())
+            );
+        }
+
+        BigDecimal remainingInterestToAllocate = quote.accruedInterestDue();
+        Long firstInstallmentId = null;
+
+        for (EmiInstallment installment : installments) {
+            if (installment.getStatus() == EmiInstallmentStatus.PAID) {
+                continue;
+            }
+            if (firstInstallmentId == null) {
+                firstInstallmentId = installment.getId();
+            }
+            BigDecimal rowUnpaidInterest = installment.remainingInterest().max(BigDecimal.ZERO);
+            BigDecimal interestApplied = remainingInterestToAllocate.min(rowUnpaidInterest);
+            remainingInterestToAllocate = remainingInterestToAllocate.subtract(interestApplied);
+            installment.settleByForeclosure(installment.getInterestPaid().add(interestApplied), now);
+        }
+
+        account.applyForeclosure(
+                quote.outstandingPrincipal(),
+                quote.accruedInterestDue(),
+                quote.accruedPenaltyDue(),
+                now
+        );
+        emiInstallmentRepository.saveAll(installments);
+
+        return new AllocationSummary(
+                firstInstallmentId,
+                quote.accruedInterestDue(),
+                quote.outstandingPrincipal(),
+                quote.accruedPenaltyDue()
+        );
+    }
+
+    private AllocationSummary processPartPrepayment(
+            LoanAccount account,
+            List<EmiInstallment> installments,
+            BigDecimal normalizedAmount,
+            RepaymentMode mode,
+            Instant now
+    ) {
+        BigDecimal penaltyPaid = normalizedAmount.min(account.getAccruedPenalty()).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal available = normalizedAmount.subtract(penaltyPaid);
+        LocalDate today = LocalDate.ofInstant(now, ZoneOffset.UTC);
+
+        BigDecimal interestPaid = ZERO_MONEY;
+        BigDecimal principalPaid = ZERO_MONEY;
+        Long firstInstallmentId = null;
+        List<EmiInstallment> touchedInstallments = new ArrayList<>();
+        List<EmiInstallment> cleanFutureInstallments = new ArrayList<>();
+
+        for (EmiInstallment installment : installments) {
+            if (installment.getStatus() == EmiInstallmentStatus.PAID) {
+                continue;
+            }
+            if (firstInstallmentId == null) {
+                firstInstallmentId = installment.getId();
+            }
+            boolean hasExistingPayment = installment.getPrincipalPaid().compareTo(BigDecimal.ZERO) > 0
+                    || installment.getInterestPaid().compareTo(BigDecimal.ZERO) > 0;
+            boolean dueOrOverdue = !installment.getDueDate().isAfter(today);
+
+            if (hasExistingPayment || dueOrOverdue) {
+                BigDecimal stepPay = available.min(installment.remainingTotal());
+                if (stepPay.compareTo(BigDecimal.ZERO) > 0) {
+                    EmiInstallment.Allocation step = installment.applyPayment(stepPay, now);
+                    interestPaid = interestPaid.add(step.interestApplied());
+                    principalPaid = principalPaid.add(step.principalApplied());
+                    available = available.subtract(stepPay);
+                }
+                if (installment.remainingTotal().compareTo(BigDecimal.ZERO) > 0) {
+                    throw new BadRequestException(
+                            "SETTLE_CURRENT_INSTALLMENT_FIRST",
+                            "Part-prepayment must first cover accrued penalty and any due or partial installments"
+                    );
+                }
+                touchedInstallments.add(installment);
+            } else {
+                cleanFutureInstallments.add(installment);
+            }
+        }
+
+        if (available.compareTo(BigDecimal.ZERO) <= 0 || cleanFutureInstallments.isEmpty()) {
+            throw new BadRequestException(
+                    "INSUFFICIENT_PREPAYMENT",
+                    "Part-prepayment amount must leave positive principal reduction across future installments"
+            );
+        }
+
+        BigDecimal futurePrincipal = cleanFutureInstallments.stream()
+                .map(EmiInstallment::getPrincipalDue)
+                .reduce(ZERO_MONEY, BigDecimal::add);
+
+        if (available.compareTo(futurePrincipal) >= 0) {
+            throw new BadRequestException(
+                    "USE_FORECLOSURE",
+                    "Prepayment covers full remaining principal; use FORECLOSURE mode to close the loan"
+            );
+        }
+
+        BigDecimal newFuturePrincipal = futurePrincipal.subtract(available).setScale(2, RoundingMode.HALF_UP);
+        principalPaid = principalPaid.add(available).setScale(2, RoundingMode.HALF_UP);
+
+        EmiInstallment firstClean = cleanFutureInstallments.get(0);
+        int startInstallmentNum = firstClean.getInstallmentNumber();
+        LocalDate firstFutureDueDate = firstClean.getDueDate();
+        int remainingTenure = cleanFutureInstallments.size();
+
+        int targetTenure = mode == RepaymentMode.PART_PREPAYMENT_REDUCE_EMI
+                ? remainingTenure
+                : resolveReducedTenure(
+                        newFuturePrincipal,
+                        account.getInterestRate(),
+                        remainingTenure,
+                        firstClean.getTotalDue()
+                );
+
+        List<EmiScheduleRow> regeneratedRows = scheduleGenerator.generate(
+                newFuturePrincipal,
+                account.getInterestRate(),
+                targetTenure,
+                firstFutureDueDate
+        );
+
+        if (!touchedInstallments.isEmpty()) {
+            emiInstallmentRepository.saveAll(touchedInstallments);
+        }
+        emiInstallmentRepository.deleteAllByLoanAccountIdAndInstallmentNumberGreaterThanEqual(
+                account.getId(),
+                startInstallmentNum
+        );
+        emiInstallmentRepository.flush();
+
+        List<EmiInstallment> rebuiltInstallments = new ArrayList<>(regeneratedRows.size());
+        BigDecimal newRemainingInterest = ZERO_MONEY;
+        for (int idx = 0; idx < regeneratedRows.size(); idx++) {
+            EmiScheduleRow row = regeneratedRows.get(idx);
+            rebuiltInstallments.add(new EmiInstallment(
+                    account.getId(),
+                    startInstallmentNum + idx,
+                    row.dueDate(),
+                    row.principal(),
+                    row.interest(),
+                    row.emi(),
+                    now
+            ));
+            newRemainingInterest = newRemainingInterest.add(row.interest());
+        }
+        emiInstallmentRepository.saveAll(rebuiltInstallments);
+
+        account.applyPrepaymentAndReamortize(
+                principalPaid,
+                interestPaid,
+                penaltyPaid,
+                newRemainingInterest.setScale(2, RoundingMode.HALF_UP),
+                targetTenure,
+                firstFutureDueDate,
+                now
+        );
+
+        return new AllocationSummary(firstInstallmentId, interestPaid, principalPaid, penaltyPaid);
+    }
+
+    private int resolveReducedTenure(
+            BigDecimal newPrincipal,
+            BigDecimal annualRate,
+            int maxTenure,
+            BigDecimal previousEmi
+    ) {
+        for (int months = 1; months < maxTenure; months++) {
+            BigDecimal candidateEmi = emiCalculator.calculate(newPrincipal, annualRate, months);
+            if (candidateEmi.compareTo(previousEmi) <= 0) {
+                return months;
+            }
+        }
+        return maxTenure;
+    }
+
     private AllocationSummary allocateInstallments(
             List<EmiInstallment> installments,
             BigDecimal paymentAmount,
             Instant now
     ) {
         BigDecimal remaining = paymentAmount;
-        BigDecimal totalInterest = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        BigDecimal totalPrincipal = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        BigDecimal totalInterest = ZERO_MONEY;
+        BigDecimal totalPrincipal = ZERO_MONEY;
         Long firstInstallmentId = null;
 
         for (EmiInstallment installment : installments) {
@@ -258,7 +552,7 @@ public class RepaymentService {
             );
         }
 
-        return new AllocationSummary(firstInstallmentId, totalInterest, totalPrincipal);
+        return new AllocationSummary(firstInstallmentId, totalInterest, totalPrincipal, ZERO_MONEY);
     }
 
     private LocalDate findNextDueDate(List<EmiInstallment> installments) {
@@ -285,6 +579,10 @@ public class RepaymentService {
         }
         if (allocation.interestPaid().compareTo(BigDecimal.ZERO) > 0) {
             lines.add(new Line(interestIncomeAccount, LedgerEntryType.CREDIT, allocation.interestPaid()));
+        }
+        if (allocation.penaltyPaid().compareTo(BigDecimal.ZERO) > 0) {
+            LedgerAccount penaltyReceivableAccount = findLedgerAccount(PENALTY_RECEIVABLE_CODE);
+            lines.add(new Line(penaltyReceivableAccount, LedgerEntryType.CREDIT, allocation.penaltyPaid()));
         }
         ledgerService.postTransaction(paymentReference, lines);
     }
@@ -338,8 +636,12 @@ public class RepaymentService {
         return request.paymentMethod() != null ? request.paymentMethod() : PaymentMethod.MANUAL;
     }
 
-    private String hashRequest(BigDecimal amount, PaymentMethod paymentMethod) {
-        String canonical = paymentMethod.name() + ":" + amount.toPlainString();
+    private RepaymentMode resolveMode(CreateRepaymentRequest request) {
+        return request.mode() != null ? request.mode() : RepaymentMode.REGULAR;
+    }
+
+    private String hashRequest(BigDecimal amount, PaymentMethod paymentMethod, RepaymentMode mode) {
+        String canonical = mode.name() + ":" + paymentMethod.name() + ":" + amount.toPlainString();
         try {
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] bytes = digest.digest(canonical.getBytes(StandardCharsets.UTF_8));
@@ -390,7 +692,8 @@ public class RepaymentService {
     private record AllocationSummary(
             Long firstInstallmentId,
             BigDecimal interestPaid,
-            BigDecimal principalPaid
+            BigDecimal principalPaid,
+            BigDecimal penaltyPaid
     ) {
     }
 

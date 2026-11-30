@@ -145,6 +145,59 @@ class LoanStateMachineTest {
         assertInvalidTransition(LoanStatus.APPROVED, LoanStatus.DISBURSED, RoleName.LOAN_OFFICER);
     }
 
+    @Test
+    void nullInputsAreRejectedSafely() {
+        assertInvalidTransition(null, LoanStatus.SUBMITTED, RoleName.CUSTOMER);
+        assertInvalidTransition(LoanStatus.DRAFT, null, RoleName.CUSTOMER);
+        assertInvalidTransition(LoanStatus.DRAFT, LoanStatus.SUBMITTED, null);
+        assertFalse(TransitionRule.RULES.get(0).allows(null));
+    }
+
+    @Test
+    void adminRoleCanReviewApproveRejectAndDisburse() {
+        assertTrue(loanStateMachine.canTransition(LoanStatus.SUBMITTED, LoanStatus.UNDER_REVIEW, RoleName.ADMIN));
+        assertTrue(loanStateMachine.canTransition(LoanStatus.UNDER_REVIEW, LoanStatus.APPROVED, RoleName.ADMIN));
+        assertTrue(loanStateMachine.canTransition(LoanStatus.UNDER_REVIEW, LoanStatus.REJECTED, RoleName.ADMIN));
+        assertTrue(loanStateMachine.canTransition(LoanStatus.APPROVED, LoanStatus.DISBURSED, RoleName.ADMIN));
+    }
+
+    @Test
+    void loanApplicationStateMachineValidatesTransitionsAndRoles() {
+        LoanApplicationStateMachine appStateMachine = new LoanApplicationStateMachine();
+
+        assertTrue(appStateMachine.isTransitionAllowed(
+                LoanApplicationStatus.DRAFT, LoanApplicationStatus.SUBMITTED));
+        assertFalse(appStateMachine.isTransitionAllowed(
+                LoanApplicationStatus.DRAFT, LoanApplicationStatus.APPROVED));
+        assertEquals(
+                java.util.Set.of(RoleName.CUSTOMER),
+                appStateMachine.allowedRolesFor(LoanApplicationStatus.DRAFT, LoanApplicationStatus.SUBMITTED));
+        assertTrue(appStateMachine.allowedRolesFor(
+                LoanApplicationStatus.DRAFT, LoanApplicationStatus.APPROVED).isEmpty());
+
+        assertDoesNotThrow(() -> appStateMachine.validateTransition(
+                LoanApplicationStatus.DRAFT,
+                LoanApplicationStatus.SUBMITTED,
+                java.util.Set.of("CUSTOMER")));
+
+        assertThrows(InvalidStateTransitionException.class, () -> appStateMachine.validateTransition(
+                LoanApplicationStatus.DRAFT,
+                LoanApplicationStatus.APPROVED,
+                java.util.Set.of("ADMIN")));
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> appStateMachine.validateTransition(
+                        LoanApplicationStatus.DRAFT,
+                        LoanApplicationStatus.SUBMITTED,
+                        java.util.Set.of("LOAN_OFFICER")));
+
+        assertThrows(org.springframework.security.access.AccessDeniedException.class,
+                () -> appStateMachine.validateTransition(
+                        LoanApplicationStatus.DRAFT,
+                        LoanApplicationStatus.SUBMITTED,
+                        null));
+    }
+
     private void assertInvalidTransition(LoanStatus from, LoanStatus to, RoleName role) {
         assertFalse(loanStateMachine.canTransition(from, to, role));
         InvalidTransitionException ex = assertThrows(

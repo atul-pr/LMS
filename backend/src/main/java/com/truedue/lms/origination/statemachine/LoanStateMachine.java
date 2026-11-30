@@ -10,12 +10,17 @@ import org.springframework.stereotype.Component;
 public class LoanStateMachine {
 
     public boolean canTransition(LoanStatus from, LoanStatus to, RoleName role) {
-        // TODO: look up matching TransitionRule for (from, to) and return true only if role is allowed
-        throw new UnsupportedOperationException("TODO: implement canTransition");
+        if (from == null || to == null || role == null) {
+            return false;
+        }
+        return TransitionRule.find(from, to)
+                .map(rule -> rule.allows(role))
+                .orElse(false);
     }
 
     public void validateTransition(LoanStatus from, LoanStatus to, RoleName role) {
-        // TODO: check canTransition(from, to, role) and throw InvalidTransitionException when disallowed
-        throw new UnsupportedOperationException("TODO: implement validateTransition");
+        if (!canTransition(from, to, role)) {
+            throw new InvalidTransitionException(from, to, role);
+        }
     }
 }

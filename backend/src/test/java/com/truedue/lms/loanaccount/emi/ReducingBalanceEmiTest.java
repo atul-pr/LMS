@@ -115,4 +115,26 @@ class ReducingBalanceEmiTest {
         assertThat(totalPrincipal).isEqualByComparingTo(principal);
         assertThat(rows.get(rows.size() - 1).closingBalance()).isEqualByComparingTo("0.00");
     }
+
+    @Test
+    void invalidInputsThrowIllegalArgumentException() {
+        LocalDate due = LocalDate.of(2026, 6, 1);
+        BigDecimal validPrincipal = new BigDecimal("5000.00");
+        BigDecimal validRate = new BigDecimal("10.00");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> emiCalculator.calculate(null, validRate, 12))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> emiCalculator.calculate(BigDecimal.ZERO, validRate, 12))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> emiCalculator.calculate(validPrincipal, null, 12))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> emiCalculator.calculate(validPrincipal, new BigDecimal("-1.00"), 12))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> emiCalculator.calculate(validPrincipal, validRate, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> scheduleGenerator.generate(validPrincipal, validRate, 12, null))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

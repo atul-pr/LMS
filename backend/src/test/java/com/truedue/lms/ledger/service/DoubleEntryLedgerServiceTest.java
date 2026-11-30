@@ -125,6 +125,44 @@ class DoubleEntryLedgerServiceTest {
     }
 
     @Test
+    void nullOrBlankReferenceAndInsufficientOrIncompleteLinesAreRejected() {
+        Line validDebit = new Line(loanReceivableAccount, LedgerEntryType.DEBIT, new BigDecimal("100.00"));
+        Line validCredit = new Line(cashAccount, LedgerEntryType.CREDIT, new BigDecimal("100.00"));
+        List<Line> validPair = List.of(validDebit, validCredit);
+
+        assertThatThrownBy(() -> ledgerService.postTransaction(null, validPair))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> ledgerService.postTransaction("   ", validPair))
+                .isInstanceOf(BadRequestException.class);
+
+        assertThatThrownBy(() -> ledgerService.postTransaction("REF-NULL-LINES", null))
+                .isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> ledgerService.postTransaction("REF-ONE-LINE", List.of(validDebit)))
+                .isInstanceOf(BadRequestException.class);
+
+        List<Line> withNullLine = new ArrayList<>();
+        withNullLine.add(validDebit);
+        withNullLine.add(null);
+        assertThatThrownBy(() -> ledgerService.postTransaction("REF-NULL-ELEMENT", withNullLine))
+                .isInstanceOf(BadRequestException.class);
+
+        assertThatThrownBy(() -> ledgerService.postTransaction(
+                "REF-MISSING-ACCOUNT",
+                List.of(new Line(null, LedgerEntryType.DEBIT, new BigDecimal("10.00")), validCredit)
+        )).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> ledgerService.postTransaction(
+                "REF-MISSING-TYPE",
+                List.of(new Line(loanReceivableAccount, null, new BigDecimal("10.00")), validCredit)
+        )).isInstanceOf(BadRequestException.class);
+        assertThatThrownBy(() -> ledgerService.postTransaction(
+                "REF-MISSING-AMOUNT",
+                List.of(new Line(loanReceivableAccount, LedgerEntryType.DEBIT, null), validCredit)
+        )).isInstanceOf(BadRequestException.class);
+
+        verifyNoInteractions(ledgerEntryRepository);
+    }
+
+    @Test
     void failureOnSecondLineRollsBackTransactionSoFirstLineIsNotCommitted() {
         AtomicInteger saveCalls = new AtomicInteger();
         lenient().when(ledgerEntryRepository.save(any(LedgerEntry.class))).thenAnswer(inv -> {

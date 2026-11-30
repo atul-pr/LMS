@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router, provideRouter } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { authInterceptor } from '../interceptors/auth.interceptor';
 import { errorInterceptor } from '../interceptors/error.interceptor';
@@ -119,5 +120,67 @@ describe('AuthService and Interceptors', () => {
     expect(authService.currentUser()).toBeNull();
     expect(navigateSpy).toHaveBeenCalledWith(['/auth/login']);
     expect(snackBarSpy.open).toHaveBeenCalledWith('Refresh token invalid', 'Dismiss', expect.any(Object));
+  });
+
+  it('coalesces concurrent refresh calls and errors immediately if no refresh token exists', async () => {
+    await expect(firstValueFrom(authService.refresh())).rejects.toThrow('No refresh token available');
+
+    tokenStorage.saveTokens('expired-access', 'refresh-1');
+    const results: AuthResponse[] = [];
+    authService.refresh().subscribe((r) => results.push(r));
+    authService.refresh().subscribe((r) => results.push(r));
+
+    const refreshReq = httpMock.expectOne(`${environment.apiUrl}/api/auth/refresh`);
+    expect(refreshReq.request.body).toEqual({ refreshToken: 'refresh-1' });
+    refreshReq.flush({ ...authPayload, accessToken: 'coalesced-access', refreshToken: 'refresh-2' });
+
+    expect(results).toHaveLength(2);
+    expect(tokenStorage.getAccessToken()).toBe('coalesced-access');
+    expect(tokenStorage.getRefreshToken()).toBe('refresh-2');
+  });
+
+  it('revokes refresh token on logout and clears session even when backend logout fails', () => {
+    const navigateSpy = vi.spyOn(router, 'navigate').mockResolvedValue(true);
+    tokenStorage.saveTokens('access-1', 'refresh-1');
+
+    authService.logout().subscribe();
+    const logoutReq = httpMock.expectOne(`${environment.apiUrl}/api/auth/logout`);
+    expect(logoutReq.request.body).toEqual({ refreshToken: 'refresh-1' });
+    logoutReq.flush(null, { status: 500, statusText: 'Server Error' });
+
+    expect(tokenStorage.getAccessToken()).toBeNull();
+    expect(tokenStorage.getRefreshToken()).toBeNull();
+    expect(authService.isAuthenticated()).toBe(false);
+    expect(navigateSpy).toHaveBeenCalledWith(['/auth/login']);
+
+    navigateSpy.mockClear();
+    authService.logout().subscribe();
+    httpMock.expectNone(`${environment.apiUrl}/api/auth/logout`);
+    expect(navigateSpy).toHaveBeenCalledWith(['/auth/login']);
+  });
+
+  it('hydrates or clears session in loadCurrentUser and resolves role helpers accurately', async () => {
+    expect(await firstValueFrom(authService.loadCurrentUser())).toBeNull();
+
+    tokenStorage.saveTokens('valid-access', 'refresh-1');
+    const userPromise = firstValueFrom(authService.loadCurrentUser());
+    httpMock.expectOne(`${environment.apiUrl}/api/auth/me`).flush(demoUser);
+    expect(await userPromise).toEqual(demoUser);
+    expect(authService.hasAnyRole(['CUSTOMER', 'ADMIN'])).toBe(true);
+    expect(authService.hasAnyRole(['ADMIN'])).toBe(false);
+    expect(authService.homeRouteForCurrentUser()).toBe('/home/customer');
+
+    expect(authService.homeRouteForRoles(['ADMIN', 'CUSTOMER'])).toBe('/home/admin');
+    expect(authService.homeRouteForRoles(['APPROVER'])).toBe('/home/approver');
+    expect(authService.homeRouteForRoles(['LOAN_OFFICER'])).toBe('/home/officer');
+    expect(authService.homeRouteForRoles([])).toBe('/auth/login');
+
+    const failPromise = firstValueFrom(authService.loadCurrentUser());
+    httpMock
+      .expectOne(`${environment.apiUrl}/api/auth/me`)
+      .flush({ message: 'Forbidden' }, { status: 403, statusText: 'Forbidden' });
+    expect(await failPromise).toBeNull();
+    expect(tokenStorage.getAccessToken()).toBeNull();
+    expect(authService.currentUser()).toBeNull();
   });
 });

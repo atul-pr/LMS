@@ -25,14 +25,14 @@ describe('App', () => {
 
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('router-outlet')).not.toBeNull();
-    expect(compiled.querySelector('mat-progress-bar')).toBeNull();
+    expect(compiled.querySelector('[role="progressbar"].global-loading-bar')).toBeNull();
 
     loadingService.start();
     fixture.detectChanges();
-    expect(compiled.querySelector('mat-progress-bar')).not.toBeNull();
+    expect(compiled.querySelector('[role="progressbar"].global-loading-bar')).not.toBeNull();
 
     loadingService.stop();
     fixture.detectChanges();
-    expect(compiled.querySelector('mat-progress-bar')).toBeNull();
+    expect(compiled.querySelector('[role="progressbar"].global-loading-bar')).toBeNull();
   });
 });

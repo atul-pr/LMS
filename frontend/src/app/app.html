@@ -1,8 +1,12 @@
 @if (isLoading()) {
-  <mat-progress-bar
+  <div
     class="global-loading-bar"
-    mode="indeterminate"
+    role="progressbar"
+    aria-valuemin="0"
+    aria-valuemax="100"
     aria-label="Loading active HTTP requests"
-  />
+  >
+    <div class="global-loading-bar__indicator"></div>
+  </div>
 }
 <router-outlet />

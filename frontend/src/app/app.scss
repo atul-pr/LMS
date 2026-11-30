@@ -5,6 +5,24 @@
   right: 0;
   z-index: 2000;
   height: 3px;
+  overflow: hidden;
+  background-color: var(--mat-sys-surface-container-highest, rgba(25, 118, 210, 0.2));
+}
+
+.global-loading-bar__indicator {
+  height: 100%;
+  width: 40%;
+  background-color: var(--mat-sys-primary, #1976d2);
+  animation: global-loading-slide 1.2s ease-in-out infinite;
+}
+
+@keyframes global-loading-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
 }
 
 .app-toolbar {

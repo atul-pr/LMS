@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
@@ -32,9 +32,13 @@ import { MonitoringService } from '../../services/monitoring.service';
   ],
   templateUrl: './monitoring-dashboard.page.html',
   styleUrl: './monitoring-dashboard.page.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MonitoringDashboardPageComponent implements OnInit {
   private readonly monitoringService = inject(MonitoringService);
+
+  protected readonly trackByRiskyAccount = (_index: number, item: RiskyAccount): number =>
+    item.loanAccountId;
 
   protected readonly summary = signal<MonitoringSummary | null>(null);
   protected readonly buckets = signal<BucketMetric[]>([]);

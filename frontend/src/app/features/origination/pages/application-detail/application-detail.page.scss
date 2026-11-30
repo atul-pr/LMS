@@ -68,3 +68,16 @@
   font-size: 0.85rem;
   color: rgba(0, 0, 0, 0.6);
 }
+
+.timeline-viewport {
+  height: 360px;
+  margin-top: 14px;
+}
+
+.timeline-virtual-row {
+  height: 56px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+}

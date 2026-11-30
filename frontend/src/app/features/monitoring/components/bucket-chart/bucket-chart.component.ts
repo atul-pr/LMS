@@ -1,6 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import {
   AfterViewInit,
+  ChangeDetectionStrategy,
   Component,
   DestroyRef,
   ElementRef,
@@ -23,6 +24,7 @@ const BUCKET_COLORS: Record<string, string> = {
 @Component({
   selector: 'app-bucket-chart',
   imports: [DecimalPipe],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="bucket-chart-container">
       <div class="canvas-wrap">

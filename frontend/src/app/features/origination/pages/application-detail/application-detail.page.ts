@@ -1,5 +1,6 @@
+import { ScrollingModule } from '@angular/cdk/scrolling';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
@@ -25,6 +26,7 @@ import { LoanApplicationService } from '../../services/loan-application.service'
     DatePipe,
     DecimalPipe,
     RouterLink,
+    ScrollingModule,
     MatCardModule,
     MatButtonModule,
     MatProgressSpinnerModule,
@@ -32,6 +34,7 @@ import { LoanApplicationService } from '../../services/loan-application.service'
   ],
   templateUrl: './application-detail.page.html',
   styleUrl: './application-detail.page.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ApplicationDetailPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
@@ -41,6 +44,10 @@ export class ApplicationDetailPageComponent implements OnInit {
   private readonly authService = inject(AuthService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+
+  protected readonly trackByHistoryEntry = (_index: number, item: AuditLogEntry): number =>
+    item.id;
+  protected readonly virtualHistoryThreshold = 20;
 
   protected readonly application = signal<LoanApplication | null>(null);
   protected readonly history = signal<AuditLogEntry[]>([]);

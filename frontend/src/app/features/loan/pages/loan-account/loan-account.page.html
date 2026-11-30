@@ -123,52 +123,90 @@
       </mat-card-header>
 
       <mat-card-content class="table-wrapper">
-        <table mat-table [dataSource]="schedule()" class="emi-table">
-          <ng-container matColumnDef="installmentNumber">
-            <th mat-header-cell *matHeaderCellDef>#</th>
-            <td mat-cell *matCellDef="let row">{{ row.installmentNumber }}</td>
-          </ng-container>
+        @if (schedule().length > virtualScrollThreshold) {
+          <div class="emi-virtual-container" role="table" aria-label="EMI schedule">
+            <div class="emi-virtual-grid emi-virtual-header" role="row">
+              <span role="columnheader">#</span>
+              <span role="columnheader">Due Date</span>
+              <span role="columnheader">Principal Due</span>
+              <span role="columnheader">Interest Due</span>
+              <span role="columnheader">EMI</span>
+              <span role="columnheader">Principal Paid</span>
+              <span role="columnheader">Interest Paid</span>
+              <span role="columnheader">Status</span>
+            </div>
+            <cdk-virtual-scroll-viewport
+              itemSize="52"
+              minBufferPx="260"
+              maxBufferPx="520"
+              class="emi-virtual-viewport"
+            >
+              <div
+                *cdkVirtualFor="let row of schedule(); trackBy: trackByInstallment"
+                class="emi-virtual-grid emi-virtual-row"
+                role="row"
+              >
+                <span role="cell">{{ row.installmentNumber }}</span>
+                <span role="cell">{{ row.dueDate | date: 'mediumDate' }}</span>
+                <span role="cell">{{ row.principalDue | number: '1.2-2' }}</span>
+                <span role="cell">{{ row.interestDue | number: '1.2-2' }}</span>
+                <span role="cell">{{ row.totalDue | number: '1.2-2' }}</span>
+                <span role="cell">{{ row.principalPaid | number: '1.2-2' }}</span>
+                <span role="cell">{{ row.interestPaid | number: '1.2-2' }}</span>
+                <span role="cell">
+                  <app-installment-status-chip [status]="row.status" />
+                </span>
+              </div>
+            </cdk-virtual-scroll-viewport>
+          </div>
+        } @else {
+          <table mat-table [dataSource]="schedule()" [trackBy]="trackByInstallment" class="emi-table">
+            <ng-container matColumnDef="installmentNumber">
+              <th mat-header-cell *matHeaderCellDef>#</th>
+              <td mat-cell *matCellDef="let row">{{ row.installmentNumber }}</td>
+            </ng-container>
 
-          <ng-container matColumnDef="dueDate">
-            <th mat-header-cell *matHeaderCellDef>Due Date</th>
-            <td mat-cell *matCellDef="let row">{{ row.dueDate | date: 'mediumDate' }}</td>
-          </ng-container>
+            <ng-container matColumnDef="dueDate">
+              <th mat-header-cell *matHeaderCellDef>Due Date</th>
+              <td mat-cell *matCellDef="let row">{{ row.dueDate | date: 'mediumDate' }}</td>
+            </ng-container>
 
-          <ng-container matColumnDef="principalDue">
-            <th mat-header-cell *matHeaderCellDef>Principal Due</th>
-            <td mat-cell *matCellDef="let row">{{ row.principalDue | number: '1.2-2' }}</td>
-          </ng-container>
+            <ng-container matColumnDef="principalDue">
+              <th mat-header-cell *matHeaderCellDef>Principal Due</th>
+              <td mat-cell *matCellDef="let row">{{ row.principalDue | number: '1.2-2' }}</td>
+            </ng-container>
 
-          <ng-container matColumnDef="interestDue">
-            <th mat-header-cell *matHeaderCellDef>Interest Due</th>
-            <td mat-cell *matCellDef="let row">{{ row.interestDue | number: '1.2-2' }}</td>
-          </ng-container>
+            <ng-container matColumnDef="interestDue">
+              <th mat-header-cell *matHeaderCellDef>Interest Due</th>
+              <td mat-cell *matCellDef="let row">{{ row.interestDue | number: '1.2-2' }}</td>
+            </ng-container>
 
-          <ng-container matColumnDef="totalDue">
-            <th mat-header-cell *matHeaderCellDef>EMI</th>
-            <td mat-cell *matCellDef="let row">{{ row.totalDue | number: '1.2-2' }}</td>
-          </ng-container>
+            <ng-container matColumnDef="totalDue">
+              <th mat-header-cell *matHeaderCellDef>EMI</th>
+              <td mat-cell *matCellDef="let row">{{ row.totalDue | number: '1.2-2' }}</td>
+            </ng-container>
 
-          <ng-container matColumnDef="principalPaid">
-            <th mat-header-cell *matHeaderCellDef>Principal Paid</th>
-            <td mat-cell *matCellDef="let row">{{ row.principalPaid | number: '1.2-2' }}</td>
-          </ng-container>
+            <ng-container matColumnDef="principalPaid">
+              <th mat-header-cell *matHeaderCellDef>Principal Paid</th>
+              <td mat-cell *matCellDef="let row">{{ row.principalPaid | number: '1.2-2' }}</td>
+            </ng-container>
 
-          <ng-container matColumnDef="interestPaid">
-            <th mat-header-cell *matHeaderCellDef>Interest Paid</th>
-            <td mat-cell *matCellDef="let row">{{ row.interestPaid | number: '1.2-2' }}</td>
-          </ng-container>
+            <ng-container matColumnDef="interestPaid">
+              <th mat-header-cell *matHeaderCellDef>Interest Paid</th>
+              <td mat-cell *matCellDef="let row">{{ row.interestPaid | number: '1.2-2' }}</td>
+            </ng-container>
 
-          <ng-container matColumnDef="status">
-            <th mat-header-cell *matHeaderCellDef>Status</th>
-            <td mat-cell *matCellDef="let row">
-              <app-installment-status-chip [status]="row.status" />
-            </td>
-          </ng-container>
+            <ng-container matColumnDef="status">
+              <th mat-header-cell *matHeaderCellDef>Status</th>
+              <td mat-cell *matCellDef="let row">
+                <app-installment-status-chip [status]="row.status" />
+              </td>
+            </ng-container>
 
-          <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
-          <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
-        </table>
+            <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+            <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+          </table>
+        }
       </mat-card-content>
     </mat-card>
   } @else {

@@ -52,7 +52,7 @@ class SecurityHardeningAndLoggingTest {
     @Test
     void logMaskerRedactsEmailsTokensAndIdNumbersAndStripsCrlf() {
         String raw = "Login for aarav.sharma@truedue.test with Bearer abc.def.ghi "
-                + "jwt=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig123 "
+                + "token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig123 "
                 + "refreshToken=opaque-refresh-999 nationalId=123456789012 "
                 + "pan=ABCDE1234F card=1234-5678-9012\r\nFORGED_LINE";
 
@@ -103,7 +103,8 @@ class SecurityHardeningAndLoggingTest {
             GlobalExceptionHandler.class,
             JwtService.class,
             TimeConfig.class,
-            CorrelationIdFilter.class
+            CorrelationIdFilter.class,
+            StubActuatorController.class
     })
     @EnableConfigurationProperties({JwtProperties.class, CorsProperties.class})
     @TestPropertySource(properties = {
@@ -137,9 +138,9 @@ class SecurityHardeningAndLoggingTest {
                             "default-src 'self'; frame-ancestors 'none'; object-src 'none'"))
                     .andExpect(header().exists("Permissions-Policy"));
 
-            // Unsafe/CRLF correlation IDs are replaced cleanly with a fresh UUID
+            // Malformed correlation IDs are replaced cleanly with a fresh UUID
             mockMvc.perform(get("/api/health")
-                            .header(CorrelationIdFilter.HEADER_NAME, "bad\r\nid"))
+                            .header(CorrelationIdFilter.HEADER_NAME, "bad header value!"))
                     .andExpect(status().isOk())
                     .andExpect(header().string(CorrelationIdFilter.HEADER_NAME,
                             org.hamcrest.Matchers.matchesPattern("^[0-9a-fA-F-]{36}$")));

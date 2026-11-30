@@ -1,5 +1,6 @@
+import { ScrollingModule } from '@angular/cdk/scrolling';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
@@ -28,6 +29,7 @@ import { LoanService } from '../../services/loan.service';
     DecimalPipe,
     ReactiveFormsModule,
     RouterLink,
+    ScrollingModule,
     MatCardModule,
     MatButtonModule,
     MatFormFieldModule,
@@ -39,6 +41,7 @@ import { LoanService } from '../../services/loan.service';
   ],
   templateUrl: './loan-account.page.html',
   styleUrl: './loan-account.page.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class LoanAccountPageComponent implements OnInit {
   private readonly route = inject(ActivatedRoute);
@@ -46,6 +49,10 @@ export class LoanAccountPageComponent implements OnInit {
   private readonly loanService = inject(LoanService);
   private readonly authService = inject(AuthService);
   private readonly snackBar = inject(MatSnackBar);
+
+  protected readonly trackByInstallment = (_index: number, item: EmiScheduleItem): number =>
+    item.id;
+  protected readonly virtualScrollThreshold = 24;
 
   protected readonly account = signal<LoanAccount | null>(null);
   protected readonly schedule = signal<EmiScheduleItem[]>([]);

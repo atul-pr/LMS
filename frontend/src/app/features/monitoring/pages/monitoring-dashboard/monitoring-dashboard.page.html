@@ -83,7 +83,12 @@
         } @else if (riskyAccounts().length === 0) {
           <p class="empty-state">No overdue accounts found.</p>
         } @else {
-          <table mat-table [dataSource]="riskyAccounts()" class="risky-table">
+          <table
+            mat-table
+            [dataSource]="riskyAccounts()"
+            [trackBy]="trackByRiskyAccount"
+            class="risky-table"
+          >
             <ng-container matColumnDef="riskRank">
               <th mat-header-cell *matHeaderCellDef>Rank</th>
               <td mat-cell *matCellDef="let row">#{{ row.riskRank }}</td>

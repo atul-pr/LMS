@@ -1,5 +1,6 @@
+import { ScrollingModule } from '@angular/cdk/scrolling';
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -21,6 +22,7 @@ import { LoanApplicationService } from '../../services/loan-application.service'
     DatePipe,
     DecimalPipe,
     RouterLink,
+    ScrollingModule,
     MatCardModule,
     MatTableModule,
     MatPaginatorModule,
@@ -32,10 +34,17 @@ import { LoanApplicationService } from '../../services/loan-application.service'
   ],
   templateUrl: './my-applications.page.html',
   styleUrl: './my-applications.page.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class MyApplicationsPageComponent implements OnInit {
   private readonly applicationService = inject(LoanApplicationService);
   private readonly snackBar = inject(MatSnackBar);
+
+  protected readonly trackByApplication = (_index: number, item: LoanApplication): number =>
+    item.id;
+  protected readonly trackByHistoryEntry = (_index: number, item: AuditLogEntry): number =>
+    item.id;
+  protected readonly virtualHistoryThreshold = 20;
 
   protected readonly displayedColumns = [
     'applicationNumber',

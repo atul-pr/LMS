@@ -1,5 +1,5 @@
 import { DecimalPipe } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatDialog } from '@angular/material/dialog';
@@ -36,11 +36,15 @@ import { LoanApplicationService } from '../../services/loan-application.service'
   ],
   templateUrl: './approver-queue.page.html',
   styleUrl: './approver-queue.page.scss',
+  changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ApproverQueuePageComponent implements OnInit {
   private readonly applicationService = inject(LoanApplicationService);
   private readonly dialog = inject(MatDialog);
   private readonly snackBar = inject(MatSnackBar);
+
+  protected readonly trackByApplication = (_index: number, item: LoanApplication): number =>
+    item.id;
 
   protected readonly displayedColumns = [
     'applicationNumber',

@@ -1,9 +1,9 @@
-import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, HttpContext, HttpHeaders, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { environment } from '../../../environments/environment';
-import { errorInterceptor } from './error.interceptor';
+import { SKIP_ERROR_TOAST, errorInterceptor } from './error.interceptor';
 
 describe('errorInterceptor', () => {
   let http: HttpClient;
@@ -66,5 +66,52 @@ describe('errorInterceptor', () => {
       'Dismiss',
       expect.any(Object)
     );
+  });
+
+  it('handles validation fieldErrors, 429 Retry-After, 500s, and SKIP_ERROR_TOAST consistently', () => {
+    http.post(`${environment.apiUrl}/api/loan-applications`, {}).subscribe({ error: () => {} });
+    httpMock
+      .expectOne(`${environment.apiUrl}/api/loan-applications`)
+      .flush(
+        { fieldErrors: { requestedAmount: 'must be greater than 0' } },
+        { status: 400, statusText: 'Bad Request' }
+      );
+    expect(snackBarSpy.open).toHaveBeenCalledWith(
+      'must be greater than 0',
+      'Dismiss',
+      expect.any(Object)
+    );
+
+    http.post(`${environment.apiUrl}/api/auth/login`, {}).subscribe({ error: () => {} });
+    httpMock.expectOne(`${environment.apiUrl}/api/auth/login`).flush(null, {
+      status: 429,
+      statusText: 'Too Many Requests',
+      headers: new HttpHeaders({ 'Retry-After': '30' }),
+    });
+    expect(snackBarSpy.open).toHaveBeenCalledWith(
+      'Too many requests. Please wait 30 seconds and try again.',
+      'Dismiss',
+      expect.any(Object)
+    );
+
+    http.get(`${environment.apiUrl}/api/monitoring/summary`).subscribe({ error: () => {} });
+    httpMock
+      .expectOne(`${environment.apiUrl}/api/monitoring/summary`)
+      .flush(null, { status: 500, statusText: 'Internal Server Error' });
+    expect(snackBarSpy.open).toHaveBeenCalledWith(
+      'A server error occurred. Please try again shortly.',
+      'Dismiss',
+      expect.any(Object)
+    );
+
+    snackBarSpy.open.mockClear();
+    const silentContext = new HttpContext().set(SKIP_ERROR_TOAST, true);
+    http
+      .get(`${environment.apiUrl}/api/health`, { context: silentContext })
+      .subscribe({ error: () => {} });
+    httpMock
+      .expectOne(`${environment.apiUrl}/api/health`)
+      .flush(null, { status: 503, statusText: 'Service Unavailable' });
+    expect(snackBarSpy.open).not.toHaveBeenCalled();
   });
 });

@@ -116,6 +116,28 @@
       <mat-card-content>
         @if (history().length === 0) {
           <p class="empty-history">No status changes recorded yet.</p>
+        } @else if (history().length > virtualHistoryThreshold) {
+          <cdk-virtual-scroll-viewport
+            itemSize="56"
+            minBufferPx="224"
+            maxBufferPx="448"
+            class="timeline-viewport"
+          >
+            <div
+              *cdkVirtualFor="let entry of history(); trackBy: trackByHistoryEntry"
+              class="timeline-item timeline-virtual-row"
+            >
+              <div class="timeline-title">
+                <strong>{{ entry.action }}</strong>
+                <span>({{ entry.oldValue }} &rarr; {{ entry.newValue }})</span>
+              </div>
+              <div class="timeline-meta">
+                <span>Actor User ID: {{ entry.actorUserId ?? 'System' }}</span>
+                <span>&bull;</span>
+                <span>{{ entry.createdAt | date: 'medium' }}</span>
+              </div>
+            </div>
+          </cdk-virtual-scroll-viewport>
         } @else {
           <ol class="timeline-list">
             @for (entry of history(); track entry.id) {

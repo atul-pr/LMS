@@ -1,8 +1,13 @@
-import { HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
+import { HttpContextToken, HttpErrorResponse, HttpInterceptorFn } from '@angular/common/http';
 import { inject } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { catchError, throwError } from 'rxjs';
 import { ApiErrorResponse } from '../auth/auth.models';
+
+/**
+ * Set on an HttpRequest context when the caller handles displaying errors itself.
+ */
+export const SKIP_ERROR_TOAST = new HttpContextToken<boolean>(() => false);
 
 function extractErrorMessage(error: HttpErrorResponse): string {
   if (error.status === 0) {
@@ -12,37 +17,59 @@ function extractErrorMessage(error: HttpErrorResponse): string {
   const payload = error.error as ApiErrorResponse | string | null | undefined;
   if (payload && typeof payload === 'object') {
     if (payload.fieldErrors) {
-      const firstFieldError = Object.values(payload.fieldErrors)[0];
+      const firstFieldError = Object.values(payload.fieldErrors).find(
+        (msg) => typeof msg === 'string' && msg.trim().length > 0
+      );
       if (firstFieldError) {
         return firstFieldError;
       }
     }
-    if (payload.message) {
+    if (typeof payload.message === 'string' && payload.message.trim().length > 0) {
       return payload.message;
     }
   }
 
   if (typeof payload === 'string' && payload.trim().length > 0) {
-    return payload;
+    return payload.trim();
   }
 
-  if (error.status === 403) {
-    return 'Access denied: you are not permitted to perform this action.';
+  switch (error.status) {
+    case 400:
+      return 'Invalid request. Please check your input and try again.';
+    case 401:
+      return 'Authentication required or session expired. Please sign in again.';
+    case 403:
+      return 'Access denied: you are not permitted to perform this action.';
+    case 404:
+      return 'The requested record could not be found.';
+    case 409:
+      return 'Conflict: this record was modified or cannot change state right now.';
+    case 422:
+      return 'Unprocessable request: idempotency key conflict or invalid payload.';
+    case 423:
+      return 'Account is temporarily locked due to failed sign-in attempts.';
+    case 429: {
+      const retryAfter = error.headers?.get('Retry-After');
+      return retryAfter
+        ? `Too many requests. Please wait ${retryAfter} seconds and try again.`
+        : 'Too many requests. Please wait a moment and try again.';
+    }
+    default:
+      if (error.status >= 500) {
+        return 'A server error occurred. Please try again shortly.';
+      }
+      return `Request failed (${error.status})`;
   }
-  if (error.status === 409) {
-    return 'Conflict: this record was modified or cannot change state right now.';
-  }
-  if (error.status === 422) {
-    return 'Unprocessable request: idempotency key conflict or invalid payload.';
-  }
-
-  return `Request failed (${error.status})`;
 }
 
 /**
- * Displays backend error details in a Material snackbar and rethrows the error.
+ * Displays consistent backend error details in a Material snackbar and rethrows the error.
  */
 export const errorInterceptor: HttpInterceptorFn = (req, next) => {
+  if (req.context.get(SKIP_ERROR_TOAST)) {
+    return next(req);
+  }
+
   const snackBar = inject(MatSnackBar);
 
   return next(req).pipe(

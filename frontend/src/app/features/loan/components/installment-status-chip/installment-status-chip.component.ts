@@ -1,10 +1,11 @@
-import { Component, computed, input } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { MatChipsModule } from '@angular/material/chips';
 import { EmiInstallmentStatus } from '../../models/loan-account.model';
 
 @Component({
   selector: 'app-installment-status-chip',
   imports: [MatChipsModule],
+  changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <mat-chip-set>
       <mat-chip [class]="chipClass()">{{ status() }}</mat-chip>

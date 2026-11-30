@@ -61,6 +61,7 @@ describe('LoanAccountPageComponent', () => {
 
   async function setup(options?: {
     status?: LoanAccount['status'];
+    schedule?: EmiScheduleItem[];
     postRepayment?: ReturnType<typeof vi.fn>;
   }) {
     let keyCounter = 0;
@@ -100,7 +101,7 @@ describe('LoanAccountPageComponent', () => {
           provide: LoanService,
           useValue: {
             getAccount: () => of(buildAccount(options?.status ?? 'ACTIVE')),
-            getSchedule: () => of(scheduleRows),
+            getSchedule: () => of(options?.schedule ?? scheduleRows),
             postRepayment: postRepaymentSpy,
             createIdempotencyKey: () => `rep-key-${++keyCounter}`,
           },
@@ -212,5 +213,27 @@ describe('LoanAccountPageComponent', () => {
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('No further repayments can be posted');
     expect(fixture.nativeElement.querySelector('form')).toBeNull();
+  });
+
+  it('uses virtual scrolling when EMI schedule exceeds 24 installments', async () => {
+    const longSchedule: EmiScheduleItem[] = Array.from({ length: 60 }, (_, idx) => ({
+      id: idx + 1,
+      installmentNumber: idx + 1,
+      dueDate: '2027-01-29',
+      principalDue: 500,
+      interestDue: 50,
+      totalDue: 550,
+      principalPaid: 0,
+      interestPaid: 0,
+      status: 'PENDING',
+      paidAt: null,
+    }));
+
+    const { fixture } = await setup({ schedule: longSchedule });
+    const el = fixture.nativeElement as HTMLElement;
+
+    expect(el.querySelector('cdk-virtual-scroll-viewport')).not.toBeNull();
+    expect(el.querySelectorAll('.emi-virtual-row').length).toBeLessThan(60);
+    expect(el.textContent).toContain('60 installments');
   });
 });

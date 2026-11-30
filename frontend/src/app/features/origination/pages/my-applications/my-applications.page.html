@@ -28,7 +28,7 @@
     }
 
     <div class="table-wrapper">
-      <table mat-table [dataSource]="applications()">
+      <table mat-table [dataSource]="applications()" [trackBy]="trackByApplication">
         <ng-container matColumnDef="applicationNumber">
           <th mat-header-cell *matHeaderCellDef>Application #</th>
           <td mat-cell *matCellDef="let app">{{ app.applicationNumber }}</td>
@@ -114,6 +114,19 @@
           <mat-spinner diameter="24" />
         } @else if (historyEntries().length === 0) {
           <p>No status changes recorded yet.</p>
+        } @else if (historyEntries().length > virtualHistoryThreshold) {
+          <cdk-virtual-scroll-viewport
+            itemSize="40"
+            minBufferPx="200"
+            maxBufferPx="400"
+            class="history-viewport"
+          >
+            <div *cdkVirtualFor="let entry of historyEntries(); trackBy: trackByHistoryEntry" class="history-virtual-row">
+              <strong>{{ entry.action }}</strong>
+              <span>({{ entry.oldValue }} &rarr; {{ entry.newValue }})</span>
+              <small>{{ entry.createdAt | date: 'medium' }}</small>
+            </div>
+          </cdk-virtual-scroll-viewport>
         } @else {
           <ul class="history-list">
             @for (entry of historyEntries(); track entry.id) {

@@ -1,5 +1,6 @@
 package com.truedue.lms.common.outbox;
 
+import com.truedue.lms.common.logging.LogMasker;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -33,7 +34,7 @@ public class NotificationOutboxEventHandler implements OutboxEventHandler {
                 event.id(),
                 event.eventType(),
                 event.aggregateId(),
-                event.payload()
+                LogMasker.mask(event.payload())
         );
     }
 }

@@ -160,6 +160,9 @@ public class LoanAccountService {
     }
 
     private void validateSortFields(Pageable pageable) {
+        if (pageable.getPageSize() > 100) {
+            throw new BadRequestException("INVALID_PAGE_SIZE", "Page size must not exceed 100");
+        }
         pageable.getSort().forEach(order -> {
             if (!ALLOWED_SORT_FIELDS.contains(order.getProperty())) {
                 throw new BadRequestException("INVALID_SORT_FIELD", "Unsupported sort field: " + order.getProperty());

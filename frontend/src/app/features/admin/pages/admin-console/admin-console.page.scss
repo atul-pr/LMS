@@ -88,6 +88,87 @@ table {
   margin-top: 8px;
 }
 
+.user-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.user-search-field {
+  flex: 1 1 260px;
+}
+
+.user-role-filter {
+  flex: 0 1 210px;
+}
+
+.user-filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-bottom: 18px;
+}
+
+.users-card-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.user-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
+}
+
+.user-name-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.user-email {
+  color: var(--crm-text-muted);
+}
+
+.role-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.role-select-field {
+  width: 220px;
+  --mat-form-field-container-vertical-padding: 8px;
+  margin-bottom: -1.25em;
+}
+
+.security-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.82rem;
+  color: var(--crm-text-secondary);
+}
+
+.lock-meta {
+  color: var(--crm-warn-fg);
+  font-weight: 500;
+}
+
+.user-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .metric-desc {
   color: rgba(0, 0, 0, 0.65);
 }

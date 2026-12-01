@@ -6,6 +6,9 @@ import {
   ActuatorHealthResponse,
   ActuatorMetricDetail,
   ActuatorMetricsIndex,
+  AdminUser,
+  AdminUserPage,
+  AdminUsersQuery,
   OutboxEvent,
 } from '../models/admin.model';
 
@@ -35,5 +38,28 @@ export class AdminService {
     return this.http.get<ActuatorMetricDetail>(
       `${this.baseUrl}/actuator/metrics/${encodeURIComponent(name)}`
     );
+  }
+
+  listUsers(query: AdminUsersQuery = {}): Observable<AdminUserPage> {
+    let params = new HttpParams()
+      .set('page', String(query.page ?? 0))
+      .set('size', String(query.size ?? 20));
+    if (query.q && query.q.trim().length > 0) {
+      params = params.set('q', query.q.trim());
+    }
+    if (query.role && query.role.trim().length > 0) {
+      params = params.set('role', query.role.trim());
+    }
+    return this.http.get<AdminUserPage>(`${this.baseUrl}/api/admin/users`, { params });
+  }
+
+  updateUserRoles(userId: number, roles: string[]): Observable<AdminUser> {
+    return this.http.put<AdminUser>(`${this.baseUrl}/api/admin/users/${userId}/roles`, { roles });
+  }
+
+  updateUserStatus(userId: number, status: 'ACTIVE' | 'DISABLED'): Observable<AdminUser> {
+    return this.http.patch<AdminUser>(`${this.baseUrl}/api/admin/users/${userId}/status`, {
+      status,
+    });
   }
 }

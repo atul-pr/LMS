@@ -1,25 +1,40 @@
 import { DatePipe, DecimalPipe, JsonPipe, KeyValuePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, OnInit, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
+import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { MatTabsModule } from '@angular/material/tabs';
-import { finalize, forkJoin } from 'rxjs';
+import { catchError, finalize, forkJoin, of } from 'rxjs';
+import { RoleName } from '../../../../core/auth/auth.models';
+import { AuthService } from '../../../../core/auth/auth.service';
 import { LoanProduct, LoanProductStatus } from '../../../origination/models/loan-product.model';
 import { LoanProductService } from '../../../origination/services/loan-product.service';
 import {
   ActuatorHealthResponse,
   ActuatorMetricDetail,
+  AdminUser,
+  AdminUserPage,
   OutboxEvent,
 } from '../../models/admin.model';
 import { AdminService } from '../../services/admin.service';
+
+const EMPTY_USERS_PAGE: AdminUserPage = {
+  content: [],
+  page: 0,
+  size: 20,
+  totalElements: 0,
+  totalPages: 0,
+  first: true,
+  last: true,
+};
 
 @Component({
   selector: 'app-admin-console-page',
@@ -36,6 +51,7 @@ import { AdminService } from '../../services/admin.service';
     MatChipsModule,
     MatFormFieldModule,
     MatInputModule,
+    MatPaginatorModule,
     MatSelectModule,
     MatProgressSpinnerModule,
   ],
@@ -47,10 +63,19 @@ export class AdminConsolePageComponent implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly loanProductService = inject(LoanProductService);
   private readonly adminService = inject(AdminService);
+  private readonly authService = inject(AuthService, { optional: true });
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly trackByProduct = (_index: number, item: LoanProduct): number => item.id;
   protected readonly trackByOutbox = (_index: number, item: OutboxEvent): number => item.id;
+  protected readonly trackByUser = (_index: number, item: AdminUser): number => item.id;
+
+  protected readonly availableRoles: RoleName[] = [
+    'CUSTOMER',
+    'LOAN_OFFICER',
+    'APPROVER',
+    'ADMIN',
+  ];
 
   protected readonly productColumns = [
     'code',
@@ -70,6 +95,14 @@ export class AdminConsolePageComponent implements OnInit {
     'processedAt',
     'actions',
   ];
+  protected readonly userColumns = [
+    'user',
+    'status',
+    'roles',
+    'security',
+    'createdAt',
+    'actions',
+  ];
 
   protected readonly products = signal<LoanProduct[]>([]);
   protected readonly failedOutbox = signal<OutboxEvent[]>([]);
@@ -78,10 +111,29 @@ export class AdminConsolePageComponent implements OnInit {
   protected readonly selectedMetricName = signal<string | null>(null);
   protected readonly selectedMetricDetail = signal<ActuatorMetricDetail | null>(null);
 
+  protected readonly usersPage = signal<AdminUserPage>(EMPTY_USERS_PAGE);
+  protected readonly users = computed(() => this.usersPage().content);
+  protected readonly totalUsersCount = computed(() => this.usersPage().totalElements);
+  protected readonly activeUsersCount = computed(
+    () => this.users().filter((u) => u.status === 'ACTIVE').length
+  );
+  protected readonly lockedUsersCount = computed(
+    () => this.users().filter((u) => u.status === 'LOCKED' || Boolean(u.lockedUntil)).length
+  );
+  protected readonly disabledUsersCount = computed(
+    () => this.users().filter((u) => u.status === 'DISABLED').length
+  );
+  protected readonly roleDrafts = signal<Record<number, string[]>>({});
+  protected readonly userPageIndex = signal(0);
+  protected readonly userPageSize = signal(20);
+
   protected readonly loading = signal(true);
+  protected readonly loadingUsers = signal(false);
   protected readonly submittingProduct = signal(false);
   protected readonly updatingProductId = signal<number | null>(null);
   protected readonly retryingOutboxId = signal<number | null>(null);
+  protected readonly savingRolesUserId = signal<number | null>(null);
+  protected readonly updatingUserStatusId = signal<number | null>(null);
   protected readonly loadingMetric = signal(false);
 
   protected readonly productForm = this.fb.nonNullable.group({
@@ -95,24 +147,43 @@ export class AdminConsolePageComponent implements OnInit {
     maxTenureMonths: [60, [Validators.required, Validators.min(1)]],
   });
 
+  protected readonly userFilterForm = this.fb.nonNullable.group({
+    q: [''],
+    role: ['' as RoleName | ''],
+  });
+
   ngOnInit(): void {
     this.loadConsoleData();
   }
 
   loadConsoleData(): void {
     this.loading.set(true);
+    const filter = this.userFilterForm.getRawValue();
+    const users$ = this.adminService.listUsers
+      ? this.adminService
+          .listUsers({
+            q: filter.q,
+            role: filter.role,
+            page: this.userPageIndex(),
+            size: this.userPageSize(),
+          })
+          .pipe(catchError(() => of(EMPTY_USERS_PAGE)))
+      : of(EMPTY_USERS_PAGE);
+
     forkJoin({
       products: this.loanProductService.listAllProducts(),
       failedOutbox: this.adminService.listFailedOutbox(50),
       health: this.adminService.getHealth(),
       metrics: this.adminService.listMetricNames(),
+      users: users$,
     })
       .pipe(finalize(() => this.loading.set(false)))
-      .subscribe(({ products, failedOutbox, health, metrics }) => {
+      .subscribe(({ products, failedOutbox, health, metrics, users }) => {
         this.products.set(products);
         this.failedOutbox.set(failedOutbox);
         this.health.set(health);
         this.metricNames.set(metrics.names);
+        this.applyUsersPage(users);
         if (metrics.names.length > 0 && !this.selectedMetricName()) {
           const preferred = metrics.names.includes('jvm.memory.used')
             ? 'jvm.memory.used'
@@ -205,5 +276,142 @@ export class AdminConsolePageComponent implements OnInit {
       .getMetric(metricName)
       .pipe(finalize(() => this.loadingMetric.set(false)))
       .subscribe((detail) => this.selectedMetricDetail.set(detail));
+  }
+
+  loadUsers(): void {
+    if (!this.adminService.listUsers) {
+      return;
+    }
+    const filter = this.userFilterForm.getRawValue();
+    this.loadingUsers.set(true);
+    this.adminService
+      .listUsers({
+        q: filter.q,
+        role: filter.role,
+        page: this.userPageIndex(),
+        size: this.userPageSize(),
+      })
+      .pipe(finalize(() => this.loadingUsers.set(false)))
+      .subscribe((page) => this.applyUsersPage(page));
+  }
+
+  applyUserFilters(): void {
+    this.userPageIndex.set(0);
+    this.loadUsers();
+  }
+
+  resetUserFilters(): void {
+    this.userFilterForm.reset({ q: '', role: '' });
+    this.userPageIndex.set(0);
+    this.loadUsers();
+  }
+
+  onUsersPageChange(event: PageEvent): void {
+    this.userPageIndex.set(event.pageIndex);
+    this.userPageSize.set(event.pageSize);
+    this.loadUsers();
+  }
+
+  selectedRolesFor(user: AdminUser): string[] {
+    return this.roleDrafts()[user.id] ?? user.roles;
+  }
+
+  onUserRolesDraftChange(userId: number, roles: string[]): void {
+    this.roleDrafts.update((drafts) => ({
+      ...drafts,
+      [userId]: [...roles],
+    }));
+  }
+
+  hasRoleChanges(user: AdminUser): boolean {
+    const draft = [...this.selectedRolesFor(user)].sort();
+    const current = [...user.roles].sort();
+    if (draft.length !== current.length) {
+      return true;
+    }
+    return draft.some((role, idx) => role !== current[idx]);
+  }
+
+  isCurrentUser(userId: number): boolean {
+    return this.authService?.currentUser()?.id === userId;
+  }
+
+  saveUserRoles(user: AdminUser): void {
+    if (this.savingRolesUserId() === user.id) {
+      return;
+    }
+    const roles = this.selectedRolesFor(user);
+    if (roles.length === 0) {
+      this.snackBar.open('Select at least one role before saving.', 'Dismiss', { duration: 3500 });
+      return;
+    }
+    if (this.isCurrentUser(user.id) && !roles.includes('ADMIN')) {
+      this.snackBar.open('You cannot remove your own ADMIN role.', 'Dismiss', { duration: 4000 });
+      return;
+    }
+
+    this.savingRolesUserId.set(user.id);
+    this.adminService
+      .updateUserRoles(user.id, roles)
+      .pipe(finalize(() => this.savingRolesUserId.set(null)))
+      .subscribe((updated) => {
+        this.replaceUserRow(updated);
+        this.snackBar.open(`Updated roles for ${updated.fullName}.`, 'Dismiss', { duration: 3500 });
+      });
+  }
+
+  updateUserStatus(user: AdminUser, targetStatus: 'ACTIVE' | 'DISABLED'): void {
+    if (this.updatingUserStatusId() === user.id) {
+      return;
+    }
+    if (this.isCurrentUser(user.id) && targetStatus === 'DISABLED') {
+      this.snackBar.open('You cannot disable your own account.', 'Dismiss', { duration: 4000 });
+      return;
+    }
+
+    this.updatingUserStatusId.set(user.id);
+    this.adminService
+      .updateUserStatus(user.id, targetStatus)
+      .pipe(finalize(() => this.updatingUserStatusId.set(null)))
+      .subscribe((updated) => {
+        this.replaceUserRow(updated);
+        const actionLabel = targetStatus === 'ACTIVE' ? 'activated/unlocked' : 'disabled';
+        this.snackBar.open(`Account for ${updated.fullName} ${actionLabel}.`, 'Dismiss', {
+          duration: 3500,
+        });
+      });
+  }
+
+  protected userStatusPillClass(status: string): string {
+    switch (status) {
+      case 'ACTIVE':
+        return 'crm-pill crm-pill--success';
+      case 'LOCKED':
+        return 'crm-pill crm-pill--warn';
+      case 'DISABLED':
+        return 'crm-pill crm-pill--danger';
+      default:
+        return 'crm-pill crm-pill--neutral';
+    }
+  }
+
+  private applyUsersPage(page: AdminUserPage): void {
+    this.usersPage.set(page);
+    const nextDrafts: Record<number, string[]> = {};
+    for (const user of page.content) {
+      nextDrafts[user.id] = [...user.roles];
+    }
+    this.roleDrafts.set(nextDrafts);
+  }
+
+  private replaceUserRow(updated: AdminUser): void {
+    this.usersPage.update((page) => ({
+      ...page,
+      content: page.content.map((item) => (item.id === updated.id ? updated : item)),
+    }));
+    this.roleDrafts.update((drafts) => ({
+      ...drafts,
+      [updated.id]: [...updated.roles],
+    }));
   }
 }

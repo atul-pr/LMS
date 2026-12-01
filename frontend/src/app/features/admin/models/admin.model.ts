@@ -34,3 +34,33 @@ export interface ActuatorMetricDetail {
   baseUnit?: string;
   measurements: ActuatorMeasurement[];
 }
+
+export type UserStatus = 'ACTIVE' | 'LOCKED' | 'DISABLED';
+
+export interface AdminUser {
+  id: number;
+  fullName: string;
+  email: string;
+  status: UserStatus;
+  roles: string[];
+  failedLoginAttempts: number;
+  lockedUntil: string | null;
+  createdAt: string;
+}
+
+export interface AdminUserPage {
+  content: AdminUser[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+  first: boolean;
+  last: boolean;
+}
+
+export interface AdminUsersQuery {
+  q?: string;
+  role?: string;
+  page?: number;
+  size?: number;
+}

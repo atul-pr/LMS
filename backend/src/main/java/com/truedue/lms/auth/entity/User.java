@@ -120,4 +120,19 @@ public class User {
         }
         this.updatedAt = now;
     }
+
+    public void updateRoles(Set<Role> assignedRoles, Instant now) {
+        this.roles.clear();
+        this.roles.addAll(assignedRoles);
+        this.updatedAt = now;
+    }
+
+    public void applyAdminStatusChange(UserStatus targetStatus, Instant now) {
+        this.status = targetStatus;
+        if (targetStatus == UserStatus.ACTIVE) {
+            this.failedLoginAttempts = 0;
+            this.lockedUntil = null;
+        }
+        this.updatedAt = now;
+    }
 }

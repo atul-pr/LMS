@@ -42,6 +42,13 @@ const NAV_ITEMS: readonly NavItem[] = [
   { label: 'Approval Queue', route: '/origination/approver/queue', icon: 'fact_check', group: 'Origination', roles: ['APPROVER'] },
 
   {
+    label: 'Customers Directory',
+    route: '/customer/directory',
+    icon: 'people',
+    group: 'Servicing & Risk',
+    roles: ['LOAN_OFFICER', 'APPROVER', 'ADMIN'],
+  },
+  {
     label: 'Loan Accounts',
     route: '/loan/accounts',
     icon: 'account_balance_wallet',
@@ -139,6 +146,9 @@ export class MainLayoutComponent {
     }
     if (url.includes('/loan/accounts/')) {
       return 'Loan Servicing Account';
+    }
+    if (url.match(/^\/customer\/\d+/)) {
+      return 'Borrower 360 Profile';
     }
     return 'CRM Workspace';
   });

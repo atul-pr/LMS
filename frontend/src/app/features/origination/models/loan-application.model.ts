@@ -4,7 +4,8 @@ export type LoanStatus =
   | 'UNDER_REVIEW'
   | 'APPROVED'
   | 'REJECTED'
-  | 'DISBURSED';
+  | 'DISBURSED'
+  | 'CANCELLED';
 
 export interface LoanApplication {
   id: number;

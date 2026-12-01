@@ -95,8 +95,20 @@ table {
   gap: 12px;
 }
 
+.user-scope-filter {
+  flex: 0 1 190px;
+}
+
 .user-search-field {
   flex: 1 1 260px;
+}
+
+.audit-diff {
+  max-width: 420px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  font-size: 0.78rem;
+  color: var(--crm-text-secondary);
 }
 
 .user-role-filter {

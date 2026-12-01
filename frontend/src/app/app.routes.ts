@@ -66,7 +66,7 @@ export const routes: Routes = [
       {
         path: 'customer',
         canActivate: [roleGuard],
-        data: { roles: ['CUSTOMER', 'LOAN_OFFICER', 'ADMIN'] },
+        data: { roles: ['CUSTOMER', 'LOAN_OFFICER', 'APPROVER', 'ADMIN'] },
         loadChildren: () =>
           import('./features/customer/customer.routes').then((m) => m.CUSTOMER_ROUTES),
       },

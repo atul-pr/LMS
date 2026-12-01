@@ -161,4 +161,9 @@ public class LoanApplication {
         this.status = LoanStatus.DISBURSED;
         this.updatedAt = now;
     }
+
+    public void markCancelled(Instant now) {
+        this.status = LoanStatus.CANCELLED;
+        this.updatedAt = now;
+    }
 }

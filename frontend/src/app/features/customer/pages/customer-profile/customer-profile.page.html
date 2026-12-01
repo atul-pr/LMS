@@ -4,9 +4,14 @@
       <h2>Customer Profile &amp; KYC</h2>
       <p class="crm-page-subtitle">Borrower identity record and underwriting readiness</p>
     </div>
-    @if (profile()) {
-      <a mat-flat-button color="primary" routerLink="/origination/apply">Apply for Loan</a>
-    }
+    <div class="crm-header-actions">
+      @if (isStaffViewer()) {
+        <a mat-stroked-button routerLink="/customer/directory">&larr; Customers Directory</a>
+        <a mat-flat-button color="primary" routerLink="/loan/accounts">View Loan Accounts</a>
+      } @else if (profile()) {
+        <a mat-flat-button color="primary" routerLink="/origination/apply">Apply for Loan</a>
+      }
+    </div>
   </div>
 
   @if (loading()) {

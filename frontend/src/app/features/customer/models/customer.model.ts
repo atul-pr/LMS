@@ -23,3 +23,10 @@ export interface CreateCustomerProfileRequest {
   dateOfBirth: string;
   monthlyIncome: number;
 }
+
+export interface CustomersQuery {
+  q?: string;
+  kycStatus?: KycStatus | '';
+  page?: number;
+  size?: number;
+}

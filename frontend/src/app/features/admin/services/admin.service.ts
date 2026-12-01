@@ -2,13 +2,17 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
+import { PagedResponse } from '../../../shared/models/paged-response.model';
 import {
   ActuatorHealthResponse,
   ActuatorMetricDetail,
   ActuatorMetricsIndex,
+  AdminAuditLogEntry,
+  AdminAuditLogsQuery,
   AdminUser,
   AdminUserPage,
   AdminUsersQuery,
+  CreateStaffUserRequest,
   OutboxEvent,
 } from '../models/admin.model';
 
@@ -50,7 +54,33 @@ export class AdminService {
     if (query.role && query.role.trim().length > 0) {
       params = params.set('role', query.role.trim());
     }
+    if (query.scope) {
+      params = params.set('scope', query.scope);
+    }
     return this.http.get<AdminUserPage>(`${this.baseUrl}/api/admin/users`, { params });
+  }
+
+  createStaffUser(payload: CreateStaffUserRequest): Observable<AdminUser> {
+    return this.http.post<AdminUser>(`${this.baseUrl}/api/admin/users`, payload);
+  }
+
+  listAuditLogs(query: AdminAuditLogsQuery = {}): Observable<PagedResponse<AdminAuditLogEntry>> {
+    let params = new HttpParams()
+      .set('page', String(query.page ?? 0))
+      .set('size', String(query.size ?? 20));
+    if (query.entityType && query.entityType.trim().length > 0) {
+      params = params.set('entityType', query.entityType.trim());
+    }
+    if (query.action && query.action.trim().length > 0) {
+      params = params.set('action', query.action.trim());
+    }
+    if (query.actorUserId !== undefined && query.actorUserId !== null) {
+      params = params.set('actorUserId', String(query.actorUserId));
+    }
+    return this.http.get<PagedResponse<AdminAuditLogEntry>>(
+      `${this.baseUrl}/api/admin/audit-logs`,
+      { params }
+    );
   }
 
   updateUserRoles(userId: number, roles: string[]): Observable<AdminUser> {

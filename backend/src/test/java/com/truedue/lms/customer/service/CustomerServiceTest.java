@@ -125,13 +125,33 @@ class CustomerServiceTest {
     }
 
     @Test
-    void approverCannotViewCustomerProfileViaService() {
+    void approverCanViewCustomerProfileViaService() {
         Customer customer = buildCustomer(11L, 101L);
         AuthPrincipal approver = new AuthPrincipal(3L, "approver@truedue.test", Set.of("APPROVER"));
         when(customerRepository.findById(11L)).thenReturn(Optional.of(customer));
 
-        assertThatThrownBy(() -> customerService.getProfileById(11L, approver))
-                .isInstanceOf(AccessDeniedException.class);
+        CustomerProfileResponse response = customerService.getProfileById(11L, approver);
+        assertThat(response.id()).isEqualTo(11L);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void listCustomersAppliesFiltersAndMapsResults() {
+        Customer customer = buildCustomer(11L, 101L);
+        when(customerRepository.findAll(
+                any(org.springframework.data.jpa.domain.Specification.class),
+                any(org.springframework.data.domain.Pageable.class)
+        )).thenReturn(new org.springframework.data.domain.PageImpl<>(java.util.List.of(customer)));
+
+        var page = customerService.listCustomers(
+                "aarav",
+                com.truedue.lms.customer.entity.KycStatus.PENDING,
+                org.springframework.data.domain.PageRequest.of(0, 20)
+        );
+
+        assertThat(page.totalElements()).isEqualTo(1);
+        assertThat(page.content()).hasSize(1);
+        assertThat(page.content().get(0).email()).isEqualTo("aarav.mehta@truedue.test");
     }
 
     @Test

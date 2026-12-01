@@ -33,9 +33,10 @@
       <div
         class="stage-step"
         [class.is-reached]="app.status !== 'DRAFT'"
-        [class.is-current]="app.status === 'SUBMITTED'"
+        [class.is-rejected]="app.status === 'CANCELLED'"
+        [class.is-current]="app.status === 'SUBMITTED' || app.status === 'CANCELLED'"
       >
-        <span>2. Submitted</span>
+        <span>{{ app.status === 'CANCELLED' ? '2. Cancelled' : '2. Submitted' }}</span>
       </div>
       <div
         class="stage-step"
@@ -132,6 +133,7 @@
             canStartReview() ||
             canDecide() ||
             canDisburse() ||
+            canCancel() ||
             canDownloadSanctionLetter()
           ) {
             <mat-card-actions align="end" class="detail-actions">
@@ -207,6 +209,18 @@
                   (click)="disburseApplication()"
                 >
                   {{ actionInProgress() ? 'Disbursing...' : 'Disburse' }}
+                </button>
+              }
+
+              @if (canCancel()) {
+                <button
+                  mat-stroked-button
+                  color="warn"
+                  type="button"
+                  [disabled]="actionInProgress()"
+                  (click)="cancelApplication()"
+                >
+                  {{ actionInProgress() ? 'Cancelling...' : 'Cancel Application' }}
                 </button>
               }
             </mat-card-actions>

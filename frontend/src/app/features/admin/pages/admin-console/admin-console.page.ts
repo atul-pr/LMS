@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
 import { MatChipsModule } from '@angular/material/chips';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
@@ -15,18 +16,36 @@ import { MatTabsModule } from '@angular/material/tabs';
 import { catchError, finalize, forkJoin, of } from 'rxjs';
 import { RoleName } from '../../../../core/auth/auth.models';
 import { AuthService } from '../../../../core/auth/auth.service';
+import { PagedResponse } from '../../../../shared/models/paged-response.model';
 import { LoanProduct, LoanProductStatus } from '../../../origination/models/loan-product.model';
 import { LoanProductService } from '../../../origination/services/loan-product.service';
+import { CreateStaffDialogComponent } from '../../components/create-staff-dialog/create-staff-dialog.component';
 import {
   ActuatorHealthResponse,
   ActuatorMetricDetail,
+  AdminAuditLogEntry,
   AdminUser,
   AdminUserPage,
+  AdminUserScope,
+  CreateStaffUserRequest,
   OutboxEvent,
 } from '../../models/admin.model';
 import { AdminService } from '../../services/admin.service';
 
 const EMPTY_USERS_PAGE: AdminUserPage = {
+  content: [],
+  page: 0,
+  size: 20,
+  totalElements: 0,
+  totalPages: 0,
+  first: true,
+  last: true,
+  activeCount: 0,
+  lockedCount: 0,
+  disabledCount: 0,
+};
+
+const EMPTY_AUDIT_PAGE: PagedResponse<AdminAuditLogEntry> = {
   content: [],
   page: 0,
   size: 20,
@@ -64,17 +83,32 @@ export class AdminConsolePageComponent implements OnInit {
   private readonly loanProductService = inject(LoanProductService);
   private readonly adminService = inject(AdminService);
   private readonly authService = inject(AuthService, { optional: true });
+  private readonly dialog = inject(MatDialog, { optional: true });
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly trackByProduct = (_index: number, item: LoanProduct): number => item.id;
   protected readonly trackByOutbox = (_index: number, item: OutboxEvent): number => item.id;
   protected readonly trackByUser = (_index: number, item: AdminUser): number => item.id;
+  protected readonly trackByAuditLog = (_index: number, item: AdminAuditLogEntry): number => item.id;
 
   protected readonly availableRoles: RoleName[] = [
     'CUSTOMER',
     'LOAN_OFFICER',
     'APPROVER',
     'ADMIN',
+  ];
+  protected readonly scopeOptions: readonly { value: AdminUserScope; label: string }[] = [
+    { value: 'STAFF', label: 'Internal Staff' },
+    { value: 'CUSTOMER', label: 'Customers Only' },
+    { value: 'ALL', label: 'All Accounts' },
+  ];
+  protected readonly auditEntityTypes = [
+    'USER',
+    'LOAN_APPLICATION',
+    'LOAN_ACCOUNT',
+    'LOAN_PRODUCT',
+    'REPAYMENT',
+    'CUSTOMER',
   ];
 
   protected readonly productColumns = [
@@ -103,6 +137,13 @@ export class AdminConsolePageComponent implements OnInit {
     'createdAt',
     'actions',
   ];
+  protected readonly auditColumns = [
+    'createdAt',
+    'entity',
+    'action',
+    'actor',
+    'changes',
+  ];
 
   protected readonly products = signal<LoanProduct[]>([]);
   protected readonly failedOutbox = signal<OutboxEvent[]>([]);
@@ -115,20 +156,34 @@ export class AdminConsolePageComponent implements OnInit {
   protected readonly users = computed(() => this.usersPage().content);
   protected readonly totalUsersCount = computed(() => this.usersPage().totalElements);
   protected readonly activeUsersCount = computed(
-    () => this.users().filter((u) => u.status === 'ACTIVE').length
+    () =>
+      this.usersPage().activeCount ??
+      this.users().filter((u) => u.status === 'ACTIVE').length
   );
   protected readonly lockedUsersCount = computed(
-    () => this.users().filter((u) => u.status === 'LOCKED' || Boolean(u.lockedUntil)).length
+    () =>
+      this.usersPage().lockedCount ??
+      this.users().filter((u) => u.status === 'LOCKED' || Boolean(u.lockedUntil)).length
   );
   protected readonly disabledUsersCount = computed(
-    () => this.users().filter((u) => u.status === 'DISABLED').length
+    () =>
+      this.usersPage().disabledCount ??
+      this.users().filter((u) => u.status === 'DISABLED').length
   );
   protected readonly roleDrafts = signal<Record<number, string[]>>({});
   protected readonly userPageIndex = signal(0);
   protected readonly userPageSize = signal(20);
 
+  protected readonly auditPage = signal<PagedResponse<AdminAuditLogEntry>>(EMPTY_AUDIT_PAGE);
+  protected readonly auditLogs = computed(() => this.auditPage().content);
+  protected readonly totalAuditCount = computed(() => this.auditPage().totalElements);
+  protected readonly auditPageIndex = signal(0);
+  protected readonly auditPageSize = signal(20);
+
   protected readonly loading = signal(true);
   protected readonly loadingUsers = signal(false);
+  protected readonly creatingStaff = signal(false);
+  protected readonly loadingAuditLogs = signal(false);
   protected readonly submittingProduct = signal(false);
   protected readonly updatingProductId = signal<number | null>(null);
   protected readonly retryingOutboxId = signal<number | null>(null);
@@ -148,8 +203,15 @@ export class AdminConsolePageComponent implements OnInit {
   });
 
   protected readonly userFilterForm = this.fb.nonNullable.group({
+    scope: ['STAFF' as AdminUserScope],
     q: [''],
     role: ['' as RoleName | ''],
+  });
+
+  protected readonly auditFilterForm = this.fb.nonNullable.group({
+    entityType: [''],
+    action: [''],
+    actorUserId: [''],
   });
 
   ngOnInit(): void {
@@ -164,11 +226,21 @@ export class AdminConsolePageComponent implements OnInit {
           .listUsers({
             q: filter.q,
             role: filter.role,
+            scope: filter.scope,
             page: this.userPageIndex(),
             size: this.userPageSize(),
           })
           .pipe(catchError(() => of(EMPTY_USERS_PAGE)))
       : of(EMPTY_USERS_PAGE);
+
+    const auditLogs$ = this.adminService.listAuditLogs
+      ? this.adminService
+          .listAuditLogs({
+            page: this.auditPageIndex(),
+            size: this.auditPageSize(),
+          })
+          .pipe(catchError(() => of(EMPTY_AUDIT_PAGE)))
+      : of(EMPTY_AUDIT_PAGE);
 
     forkJoin({
       products: this.loanProductService.listAllProducts(),
@@ -176,14 +248,16 @@ export class AdminConsolePageComponent implements OnInit {
       health: this.adminService.getHealth(),
       metrics: this.adminService.listMetricNames(),
       users: users$,
+      auditLogs: auditLogs$,
     })
       .pipe(finalize(() => this.loading.set(false)))
-      .subscribe(({ products, failedOutbox, health, metrics, users }) => {
+      .subscribe(({ products, failedOutbox, health, metrics, users, auditLogs }) => {
         this.products.set(products);
         this.failedOutbox.set(failedOutbox);
         this.health.set(health);
         this.metricNames.set(metrics.names);
         this.applyUsersPage(users);
+        this.auditPage.set(auditLogs);
         if (metrics.names.length > 0 && !this.selectedMetricName()) {
           const preferred = metrics.names.includes('jvm.memory.used')
             ? 'jvm.memory.used'
@@ -288,6 +362,7 @@ export class AdminConsolePageComponent implements OnInit {
       .listUsers({
         q: filter.q,
         role: filter.role,
+        scope: filter.scope,
         page: this.userPageIndex(),
         size: this.userPageSize(),
       })
@@ -301,9 +376,83 @@ export class AdminConsolePageComponent implements OnInit {
   }
 
   resetUserFilters(): void {
-    this.userFilterForm.reset({ q: '', role: '' });
+    this.userFilterForm.reset({ scope: 'STAFF', q: '', role: '' });
     this.userPageIndex.set(0);
     this.loadUsers();
+  }
+
+  openCreateStaffDialog(): void {
+    if (!this.dialog || this.creatingStaff()) {
+      return;
+    }
+    const ref = this.dialog.open<
+      CreateStaffDialogComponent,
+      undefined,
+      CreateStaffUserRequest
+    >(CreateStaffDialogComponent);
+    ref.afterClosed().subscribe((payload) => {
+      if (!payload) {
+        return;
+      }
+      this.creatingStaff.set(true);
+      this.adminService
+        .createStaffUser(payload)
+        .pipe(finalize(() => this.creatingStaff.set(false)))
+        .subscribe((created) => {
+          this.snackBar.open(`Staff user ${created.email} provisioned.`, 'Dismiss', {
+            duration: 3500,
+          });
+          this.userPageIndex.set(0);
+          this.loadUsers();
+          this.loadAuditLogs();
+        });
+    });
+  }
+
+  loadAuditLogs(): void {
+    if (!this.adminService.listAuditLogs) {
+      return;
+    }
+    const raw = this.auditFilterForm.getRawValue();
+    const parsedActor = raw.actorUserId.trim() ? Number(raw.actorUserId.trim()) : null;
+    this.loadingAuditLogs.set(true);
+    this.adminService
+      .listAuditLogs({
+        entityType: raw.entityType,
+        action: raw.action,
+        actorUserId: parsedActor !== null && !Number.isNaN(parsedActor) ? parsedActor : null,
+        page: this.auditPageIndex(),
+        size: this.auditPageSize(),
+      })
+      .pipe(finalize(() => this.loadingAuditLogs.set(false)))
+      .subscribe((page) => this.auditPage.set(page));
+  }
+
+  applyAuditFilters(): void {
+    this.auditPageIndex.set(0);
+    this.loadAuditLogs();
+  }
+
+  resetAuditFilters(): void {
+    this.auditFilterForm.reset({ entityType: '', action: '', actorUserId: '' });
+    this.auditPageIndex.set(0);
+    this.loadAuditLogs();
+  }
+
+  onAuditPageChange(event: PageEvent): void {
+    this.auditPageIndex.set(event.pageIndex);
+    this.auditPageSize.set(event.pageSize);
+    this.loadAuditLogs();
+  }
+
+  protected formatAuditValue(value: unknown): string {
+    if (value === null || value === undefined) {
+      return '—';
+    }
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      return String(value);
+    }
+    return JSON.stringify(value);
   }
 
   onUsersPageChange(event: PageEvent): void {
@@ -379,6 +528,8 @@ export class AdminConsolePageComponent implements OnInit {
         this.snackBar.open(`Account for ${updated.fullName} ${actionLabel}.`, 'Dismiss', {
           duration: 3500,
         });
+        this.loadUsers();
+        this.loadAuditLogs();
       });
   }
 

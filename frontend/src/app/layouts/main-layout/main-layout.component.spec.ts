@@ -37,6 +37,7 @@ describe('MainLayoutComponent', () => {
 
     const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
     expect(text).toContain('Loan Officer Home');
+    expect(text).toContain('Customers Directory');
     expect(text).not.toContain('Admin Home');
     expect(text).not.toContain('Customer Home');
   });

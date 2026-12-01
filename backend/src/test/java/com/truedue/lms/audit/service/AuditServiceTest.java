@@ -89,6 +89,42 @@ class AuditServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void listAuditLogsFiltersAndValidatesPagination() {
+        AuditLog entry = new AuditLog(
+                1L,
+                "USER",
+                55L,
+                "STAFF_USER_CREATED",
+                Map.of("newValue", Map.of("email", "kavita@truedue.test")),
+                FIXED_NOW
+        );
+        ReflectionTestUtils.setField(entry, "id", 90L);
+        when(auditLogRepository.findAll(
+                any(org.springframework.data.jpa.domain.Specification.class),
+                any(org.springframework.data.domain.Pageable.class)
+        )).thenReturn(new org.springframework.data.domain.PageImpl<>(List.of(entry)));
+
+        var page = auditService.listAuditLogs(
+                "user",
+                "staff_user_created",
+                1L,
+                org.springframework.data.domain.PageRequest.of(0, 20)
+        );
+
+        assertThat(page.totalElements()).isEqualTo(1);
+        assertThat(page.content()).hasSize(1);
+        assertThat(page.content().get(0).action()).isEqualTo("STAFF_USER_CREATED");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> auditService.listAuditLogs(
+                null,
+                null,
+                null,
+                org.springframework.data.domain.PageRequest.of(0, 200)
+        )).isInstanceOf(com.truedue.lms.common.exception.BadRequestException.class);
+    }
+
+    @Test
     void recordUsesRequiredTransactionPropagation() throws NoSuchMethodException {
         Method method = AuditService.class.getMethod(
                 "record",

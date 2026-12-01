@@ -12,6 +12,24 @@ export const CUSTOMER_ROUTES: Routes = [
       ),
   },
   {
+    path: 'directory',
+    canActivate: [roleGuard],
+    data: { roles: ['LOAN_OFFICER', 'APPROVER', 'ADMIN'] },
+    loadComponent: () =>
+      import('./pages/customers-directory/customers-directory.page').then(
+        (m) => m.CustomersDirectoryPageComponent
+      ),
+  },
+  {
+    path: ':id',
+    canActivate: [roleGuard],
+    data: { roles: ['LOAN_OFFICER', 'APPROVER', 'ADMIN'] },
+    loadComponent: () =>
+      import('./pages/customer-profile/customer-profile.page').then(
+        (m) => m.CustomerProfilePageComponent
+      ),
+  },
+  {
     path: '',
     pathMatch: 'full',
     redirectTo: 'profile',

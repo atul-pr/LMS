@@ -1,0 +1,144 @@
+<section class="crm-page customers-directory-page">
+  <div class="crm-page-header">
+    <div>
+      <h2>Customers Directory</h2>
+      <p class="crm-page-subtitle">Borrower 360 directory with KYC verification readiness and income overview</p>
+    </div>
+    <button mat-stroked-button type="button" [disabled]="loading()" (click)="loadCustomers()">
+      Refresh
+    </button>
+  </div>
+
+  <div class="crm-kpi-strip">
+    <div class="crm-kpi-card">
+      <span class="crm-kpi-label">Total Customers</span>
+      <strong class="crm-kpi-value">{{ totalElements() }}</strong>
+      <span class="crm-kpi-meta">Matching search &amp; KYC filter</span>
+    </div>
+    <div class="crm-kpi-card">
+      <span class="crm-kpi-label">Verified KYC (Page)</span>
+      <strong class="crm-kpi-value">{{ verifiedPageCount() }}</strong>
+      <span class="crm-kpi-meta">Cleared on current page</span>
+    </div>
+    <div class="crm-kpi-card">
+      <span class="crm-kpi-label">Pending KYC (Page)</span>
+      <strong class="crm-kpi-value">{{ pendingPageCount() }}</strong>
+      <span class="crm-kpi-meta">Awaiting verification</span>
+    </div>
+    <div class="crm-kpi-card">
+      <span class="crm-kpi-label">Avg Income (Page)</span>
+      <strong class="crm-kpi-value">{{ avgMonthlyIncome() | number: '1.0-0' }}</strong>
+      <span class="crm-kpi-meta">Monthly borrower income</span>
+    </div>
+  </div>
+
+  <mat-card appearance="outlined">
+    <mat-card-content>
+      <form [formGroup]="filterForm" (ngSubmit)="applyFilters()" class="directory-filter-bar">
+        <mat-form-field appearance="outline" class="directory-search">
+          <mat-label>Search name or email</mat-label>
+          <input matInput formControlName="q" placeholder="e.g. Aarav or @truedue.test" />
+        </mat-form-field>
+
+        <mat-form-field appearance="outline" class="directory-kyc-select">
+          <mat-label>KYC Status</mat-label>
+          <mat-select formControlName="kycStatus">
+            <mat-option value="">All Statuses</mat-option>
+            @for (status of kycStatuses; track status) {
+              <mat-option [value]="status">{{ status }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+
+        <div class="directory-filter-actions">
+          <button mat-flat-button color="primary" type="submit" [disabled]="loading()">
+            Filter
+          </button>
+          <button mat-stroked-button type="button" [disabled]="loading()" (click)="resetFilters()">
+            Reset
+          </button>
+        </div>
+      </form>
+    </mat-card-content>
+  </mat-card>
+
+  <mat-card appearance="outlined">
+    @if (loading()) {
+      <div class="directory-loading">
+        <mat-spinner diameter="28" />
+      </div>
+    }
+
+    <div class="table-wrapper">
+      <table mat-table [dataSource]="customers()" [trackBy]="trackByCustomer">
+        <ng-container matColumnDef="customer">
+          <th mat-header-cell *matHeaderCellDef>Borrower</th>
+          <td mat-cell *matCellDef="let c">
+            <div class="borrower-identity">
+              <strong>{{ c.fullName }}</strong>
+              <span class="borrower-email crm-mono">{{ c.email }} &bull; #{{ c.id }}</span>
+            </div>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="phone">
+          <th mat-header-cell *matHeaderCellDef>Phone</th>
+          <td mat-cell *matCellDef="let c" class="crm-mono">{{ c.phone }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="kycStatus">
+          <th mat-header-cell *matHeaderCellDef>KYC Status</th>
+          <td mat-cell *matCellDef="let c">
+            <span [class]="kycPillClass(c.kycStatus)">{{ c.kycStatus }}</span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="creditScore">
+          <th mat-header-cell *matHeaderCellDef class="crm-num">Credit Score</th>
+          <td mat-cell *matCellDef="let c" class="crm-num">
+            {{ c.creditScore ?? '—' }}
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="monthlyIncome">
+          <th mat-header-cell *matHeaderCellDef class="crm-num">Monthly Income</th>
+          <td mat-cell *matCellDef="let c" class="crm-num">
+            <strong>{{ c.monthlyIncome | number: '1.2-2' }}</strong>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="createdAt">
+          <th mat-header-cell *matHeaderCellDef>Onboarded</th>
+          <td mat-cell *matCellDef="let c">{{ c.createdAt | date: 'mediumDate' }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef>Actions</th>
+          <td mat-cell *matCellDef="let c">
+            <a mat-stroked-button color="primary" [routerLink]="['/customer', c.id]">
+              Open 360
+            </a>
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="displayedColumns"></tr>
+        <tr mat-row *matRowDef="let row; columns: displayedColumns"></tr>
+
+        <tr class="mat-row" *matNoDataRow>
+          <td class="mat-cell crm-empty-state" [attr.colspan]="displayedColumns.length">
+            No borrower profiles match the active filters.
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <mat-paginator
+      [length]="totalElements()"
+      [pageIndex]="pageIndex()"
+      [pageSize]="pageSize()"
+      [pageSizeOptions]="[10, 20, 50]"
+      (page)="onPageChange($event)"
+      aria-label="Customers directory pagination"
+    />
+  </mat-card>
+</section>

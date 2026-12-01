@@ -36,6 +36,7 @@ export interface ActuatorMetricDetail {
 }
 
 export type UserStatus = 'ACTIVE' | 'LOCKED' | 'DISABLED';
+export type AdminUserScope = 'STAFF' | 'CUSTOMER' | 'ALL';
 
 export interface AdminUser {
   id: number;
@@ -56,11 +57,41 @@ export interface AdminUserPage {
   totalPages: number;
   first: boolean;
   last: boolean;
+  activeCount?: number;
+  lockedCount?: number;
+  disabledCount?: number;
 }
 
 export interface AdminUsersQuery {
   q?: string;
   role?: string;
+  scope?: AdminUserScope;
+  page?: number;
+  size?: number;
+}
+
+export interface CreateStaffUserRequest {
+  fullName: string;
+  email: string;
+  temporaryPassword: string;
+  roles: string[];
+}
+
+export interface AdminAuditLogEntry {
+  id: number;
+  actorUserId: number | null;
+  entityType: string;
+  entityId: number;
+  action: string;
+  oldValue: unknown;
+  newValue: unknown;
+  createdAt: string;
+}
+
+export interface AdminAuditLogsQuery {
+  entityType?: string;
+  action?: string;
+  actorUserId?: number | null;
   page?: number;
   size?: number;
 }

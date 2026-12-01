@@ -2,11 +2,14 @@ package com.truedue.lms.customer.service;
 
 import com.truedue.lms.auth.entity.RoleName;
 import com.truedue.lms.auth.security.AuthPrincipal;
+import com.truedue.lms.common.dto.PagedResponse;
+import com.truedue.lms.common.exception.BadRequestException;
 import com.truedue.lms.common.exception.ConflictException;
 import com.truedue.lms.common.exception.NotFoundException;
 import com.truedue.lms.customer.dto.CreateCustomerProfileRequest;
 import com.truedue.lms.customer.dto.CustomerProfileResponse;
 import com.truedue.lms.customer.entity.Customer;
+import com.truedue.lms.customer.entity.KycStatus;
 import com.truedue.lms.customer.repository.CustomerRepository;
 import java.math.RoundingMode;
 import java.time.Clock;
@@ -14,6 +17,11 @@ import java.time.Instant;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +35,11 @@ public class CustomerService implements CustomerQueryService {
 
     private static final Set<String> STAFF_VIEW_ROLES = Set.of(
             RoleName.ADMIN.name(),
-            RoleName.LOAN_OFFICER.name()
+            RoleName.LOAN_OFFICER.name(),
+            RoleName.APPROVER.name()
+    );
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id", "fullName", "email", "kycStatus", "monthlyIncome", "createdAt"
     );
 
     private final CustomerRepository customerRepository;
@@ -76,6 +88,49 @@ public class CustomerService implements CustomerQueryService {
         }
 
         return toResponse(customer);
+    }
+
+    @Transactional(readOnly = true)
+    public PagedResponse<CustomerProfileResponse> listCustomers(
+            String searchQuery,
+            KycStatus kycStatus,
+            Pageable pageable
+    ) {
+        Pageable sanitized = sanitizePageable(pageable);
+        Specification<Customer> spec = Specification.where(null);
+
+        if (searchQuery != null && !searchQuery.isBlank()) {
+            String escaped = searchQuery.trim().toLowerCase()
+                    .replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_");
+            String pattern = "%" + escaped + "%";
+            spec = spec.and((root, query, cb) -> cb.or(
+                    cb.like(cb.lower(root.get("fullName")), pattern, '\\'),
+                    cb.like(cb.lower(root.get("email")), pattern, '\\')
+            ));
+        }
+
+        if (kycStatus != null) {
+            spec = spec.and((root, query, cb) -> cb.equal(root.get("kycStatus"), kycStatus));
+        }
+
+        Page<CustomerProfileResponse> page = customerRepository.findAll(spec, sanitized)
+                .map(this::toResponse);
+        return PagedResponse.from(page);
+    }
+
+    private Pageable sanitizePageable(Pageable pageable) {
+        if (pageable.getPageSize() > 100) {
+            throw new BadRequestException("INVALID_PAGE_SIZE", "Page size must not exceed 100");
+        }
+        pageable.getSort().forEach(order -> {
+            if (!ALLOWED_SORT_FIELDS.contains(order.getProperty())) {
+                throw new BadRequestException("INVALID_SORT_FIELD", "Unsupported sort field: " + order.getProperty());
+            }
+        });
+        Sort sort = pageable.getSort().isSorted() ? pageable.getSort() : Sort.by(Sort.Order.desc("createdAt"));
+        return PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort);
     }
 
     private void requireCustomerRole(AuthPrincipal principal, String denialMessage) {

@@ -5,13 +5,16 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.truedue.lms.auth.config.CorsProperties;
 import com.truedue.lms.auth.config.JwtProperties;
+import com.truedue.lms.auth.dto.AdminUserDirectoryResponse;
 import com.truedue.lms.auth.dto.AdminUserResponse;
+import com.truedue.lms.auth.dto.AdminUserScope;
 import com.truedue.lms.auth.entity.Role;
 import com.truedue.lms.auth.entity.RoleName;
 import com.truedue.lms.auth.entity.User;
@@ -23,10 +26,11 @@ import com.truedue.lms.auth.security.SecurityConfig;
 import com.truedue.lms.auth.service.AdminUserService;
 import com.truedue.lms.auth.service.JwtService;
 import com.truedue.lms.common.config.TimeConfig;
-import com.truedue.lms.common.dto.PagedResponse;
 import com.truedue.lms.common.exception.BadRequestException;
+import com.truedue.lms.common.exception.ConflictException;
 import com.truedue.lms.common.exception.GlobalExceptionHandler;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -82,6 +86,12 @@ class AdminUserControllerMockMvcTest {
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
                 .andExpect(status().isForbidden());
 
+        mockMvc.perform(post("/api/admin/users")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + officerToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Staff\",\"email\":\"s@truedue.test\",\"temporaryPassword\":\"TempPass!123\",\"roles\":[\"LOAN_OFFICER\"]}"))
+                .andExpect(status().isForbidden());
+
         mockMvc.perform(put("/api/admin/users/10/roles")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + officerToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -96,7 +106,7 @@ class AdminUserControllerMockMvcTest {
     }
 
     @Test
-    void adminCanListUsersUpdateRolesAndToggleStatus() throws Exception {
+    void adminCanListUsersWithScopeCreateStaffUpdateRolesAndToggleStatus() throws Exception {
         String adminToken = issueToken(1L, "admin@truedue.test", RoleName.ADMIN);
         Instant now = Instant.parse("2026-12-01T09:00:00Z");
 
@@ -105,21 +115,34 @@ class AdminUserControllerMockMvcTest {
                 "Aarav Sharma",
                 "aarav@truedue.test",
                 "ACTIVE",
-                Set.of("CUSTOMER", "LOAN_OFFICER"),
+                new LinkedHashSet<>(List.of("CUSTOMER", "LOAN_OFFICER")),
                 0,
                 null,
                 now
         );
 
-        when(adminUserService.listUsers(eq("aarav"), eq(RoleName.CUSTOMER), any()))
-                .thenReturn(new PagedResponse<>(List.of(sampleUser), 0, 20, 1, 1, true, true));
+        when(adminUserService.listUsers(eq("aarav"), eq(RoleName.LOAN_OFFICER), eq(AdminUserScope.STAFF), any()))
+                .thenReturn(new AdminUserDirectoryResponse(
+                        List.of(sampleUser), 0, 20, 4, 1, true, true, 3, 0, 1
+                ));
+        when(adminUserService.createStaffUser(any(), any()))
+                .thenReturn(new AdminUserResponse(
+                        55L,
+                        "Kavita Deshmukh",
+                        "kavita@truedue.test",
+                        "ACTIVE",
+                        new LinkedHashSet<>(List.of("APPROVER")),
+                        0,
+                        null,
+                        now
+                ));
         when(adminUserService.updateUserRoles(eq(10L), eq(Set.of(RoleName.LOAN_OFFICER, RoleName.APPROVER)), any()))
                 .thenReturn(new AdminUserResponse(
                         10L,
                         "Aarav Sharma",
                         "aarav@truedue.test",
                         "ACTIVE",
-                        Set.of("APPROVER", "LOAN_OFFICER"),
+                        new LinkedHashSet<>(List.of("APPROVER", "LOAN_OFFICER")),
                         0,
                         null,
                         now
@@ -130,22 +153,41 @@ class AdminUserControllerMockMvcTest {
                         "Aarav Sharma",
                         "aarav@truedue.test",
                         "DISABLED",
-                        Set.of("APPROVER", "LOAN_OFFICER"),
+                        new LinkedHashSet<>(List.of("APPROVER", "LOAN_OFFICER")),
                         0,
                         null,
                         now
                 ));
+        when(adminUserService.updateUserStatus(eq(77L), eq(UserStatus.DISABLED), any()))
+                .thenThrow(new ConflictException("ACTIVE_LOANS_EXIST", "Cannot disable user with active loans"));
         when(adminUserService.updateUserRoles(eq(1L), eq(Set.of(RoleName.LOAN_OFFICER)), any()))
                 .thenThrow(new BadRequestException("SELF_DEMOTION_NOT_ALLOWED", "Administrators cannot remove their own ADMIN role"));
 
         mockMvc.perform(get("/api/admin/users")
                         .param("q", "aarav")
-                        .param("role", "CUSTOMER")
+                        .param("role", "LOAN_OFFICER")
+                        .param("scope", "STAFF")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalElements").value(4))
+                .andExpect(jsonPath("$.activeCount").value(3))
+                .andExpect(jsonPath("$.disabledCount").value(1))
                 .andExpect(jsonPath("$.content[0].email").value("aarav@truedue.test"))
                 .andExpect(jsonPath("$.content[0].roles[0]").value("CUSTOMER"));
+
+        mockMvc.perform(post("/api/admin/users")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"Kavita Deshmukh\",\"email\":\"kavita@truedue.test\",\"temporaryPassword\":\"TempPass!123\",\"roles\":[\"APPROVER\"]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").value(55))
+                .andExpect(jsonPath("$.roles[0]").value("APPROVER"));
+
+        mockMvc.perform(post("/api/admin/users")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fullName\":\"\",\"email\":\"bad\",\"temporaryPassword\":\"short\",\"roles\":[]}"))
+                .andExpect(status().isBadRequest());
 
         mockMvc.perform(put("/api/admin/users/10/roles")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
@@ -167,6 +209,13 @@ class AdminUserControllerMockMvcTest {
                         .content("{\"status\":\"DISABLED\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("DISABLED"));
+
+        mockMvc.perform(patch("/api/admin/users/77/status")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"DISABLED\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("ACTIVE_LOANS_EXIST"));
 
         mockMvc.perform(put("/api/admin/users/1/roles")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + adminToken)

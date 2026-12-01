@@ -1,0 +1,45 @@
+.directory-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.directory-search {
+  flex: 1 1 280px;
+}
+
+.directory-kyc-select {
+  flex: 0 1 200px;
+}
+
+.directory-filter-actions {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 18px;
+}
+
+.directory-loading {
+  display: flex;
+  justify-content: center;
+  padding: 20px;
+}
+
+.table-wrapper {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+}
+
+.borrower-identity {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 0;
+}
+
+.borrower-email {
+  color: var(--crm-text-muted);
+}

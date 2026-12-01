@@ -2,7 +2,7 @@
   <header class="crm-page-header">
     <div>
       <h2>Admin Console</h2>
-      <p class="crm-page-subtitle">Manage loan products, dead-letter outbox events, and system health</p>
+      <p class="crm-page-subtitle">Manage loan products, staff IAM &amp; RBAC, compliance audit logs, dead-letter outbox, and system health</p>
     </div>
     <button mat-stroked-button type="button" [disabled]="loading()" (click)="loadConsoleData()">
       Refresh All
@@ -276,26 +276,26 @@
         </div>
       </mat-tab>
 
-      <mat-tab label="Users &amp; Roles">
+      <mat-tab label="Staff &amp; RBAC">
         <div class="tab-body">
           <section class="crm-kpi-strip" aria-label="User directory metrics">
             <article class="crm-kpi-card">
-              <span class="crm-kpi-label">Total Directory Users</span>
+              <span class="crm-kpi-label">Total Matching Accounts</span>
               <span class="crm-kpi-value">{{ totalUsersCount() }}</span>
-              <span class="crm-kpi-meta">Matching active filters</span>
+              <span class="crm-kpi-meta">Across active scope &amp; filters</span>
             </article>
             <article class="crm-kpi-card">
-              <span class="crm-kpi-label">Active (Loaded)</span>
+              <span class="crm-kpi-label">Active</span>
               <span class="crm-kpi-value">{{ activeUsersCount() }}</span>
               <span class="crm-kpi-meta">Enabled &amp; unlocked</span>
             </article>
             <article class="crm-kpi-card">
-              <span class="crm-kpi-label">Locked (Loaded)</span>
+              <span class="crm-kpi-label">Locked</span>
               <span class="crm-kpi-value">{{ lockedUsersCount() }}</span>
               <span class="crm-kpi-meta">Brute-force cooldown</span>
             </article>
             <article class="crm-kpi-card">
-              <span class="crm-kpi-label">Disabled (Loaded)</span>
+              <span class="crm-kpi-label">Disabled</span>
               <span class="crm-kpi-value">{{ disabledUsersCount() }}</span>
               <span class="crm-kpi-meta">Suspended access</span>
             </article>
@@ -308,12 +308,21 @@
                 (ngSubmit)="applyUserFilters()"
                 class="user-filter-bar"
               >
+                <mat-form-field appearance="outline" class="user-scope-filter">
+                  <mat-label>Directory Scope</mat-label>
+                  <mat-select formControlName="scope" (valueChange)="applyUserFilters()">
+                    @for (opt of scopeOptions; track opt.value) {
+                      <mat-option [value]="opt.value">{{ opt.label }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+
                 <mat-form-field appearance="outline" class="user-search-field">
                   <mat-label>Search name or email</mat-label>
                   <input
                     matInput
                     formControlName="q"
-                    placeholder="e.g. aarav or @truedue.com"
+                    placeholder="e.g. aarav or @truedue.test"
                   />
                 </mat-form-field>
 
@@ -352,17 +361,28 @@
           <mat-card appearance="outlined">
             <mat-card-header class="users-card-header">
               <div>
-                <mat-card-title>RBAC User Directory</mat-card-title>
-                <mat-card-subtitle>Assign multi-role permissions, unlock accounts, or suspend access</mat-card-subtitle>
+                <mat-card-title>Staff IAM &amp; Role Directory</mat-card-title>
+                <mat-card-subtitle>Provision internal staff, assign multi-role permissions, unlock accounts, or suspend access</mat-card-subtitle>
               </div>
-              <button
-                mat-stroked-button
-                type="button"
-                [disabled]="loadingUsers()"
-                (click)="loadUsers()"
-              >
-                {{ loadingUsers() ? 'Loading...' : 'Refresh Users' }}
-              </button>
+              <div class="user-row-actions">
+                <button
+                  mat-flat-button
+                  color="primary"
+                  type="button"
+                  [disabled]="creatingStaff()"
+                  (click)="openCreateStaffDialog()"
+                >
+                  + Create Staff User
+                </button>
+                <button
+                  mat-stroked-button
+                  type="button"
+                  [disabled]="loadingUsers()"
+                  (click)="loadUsers()"
+                >
+                  {{ loadingUsers() ? 'Loading...' : 'Refresh Users' }}
+                </button>
+              </div>
             </mat-card-header>
             <mat-card-content class="table-wrapper">
               <table mat-table [dataSource]="users()" [trackBy]="trackByUser">
@@ -483,6 +503,144 @@
                 [pageSizeOptions]="[10, 20, 50]"
                 (page)="onUsersPageChange($event)"
                 aria-label="User directory pagination"
+              />
+            </mat-card-content>
+          </mat-card>
+        </div>
+      </mat-tab>
+
+      <mat-tab label="Audit Trail">
+        <div class="tab-body">
+          <mat-card appearance="outlined">
+            <mat-card-content>
+              <form
+                [formGroup]="auditFilterForm"
+                (ngSubmit)="applyAuditFilters()"
+                class="user-filter-bar"
+              >
+                <mat-form-field appearance="outline" class="user-scope-filter">
+                  <mat-label>Entity Type</mat-label>
+                  <mat-select formControlName="entityType">
+                    <mat-option value="">All Entities</mat-option>
+                    @for (type of auditEntityTypes; track type) {
+                      <mat-option [value]="type">{{ type }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+
+                <mat-form-field appearance="outline" class="user-search-field">
+                  <mat-label>Action</mat-label>
+                  <input
+                    matInput
+                    formControlName="action"
+                    placeholder="e.g. USER_ROLES_UPDATED, STAFF_USER_CREATED, CANCEL"
+                  />
+                </mat-form-field>
+
+                <mat-form-field appearance="outline" class="user-role-filter">
+                  <mat-label>Actor User ID</mat-label>
+                  <input
+                    matInput
+                    type="number"
+                    min="1"
+                    formControlName="actorUserId"
+                    placeholder="e.g. 1"
+                  />
+                </mat-form-field>
+
+                <div class="user-filter-actions">
+                  <button
+                    mat-flat-button
+                    color="primary"
+                    type="submit"
+                    [disabled]="loadingAuditLogs()"
+                  >
+                    Filter
+                  </button>
+                  <button
+                    mat-stroked-button
+                    type="button"
+                    [disabled]="loadingAuditLogs()"
+                    (click)="resetAuditFilters()"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </form>
+            </mat-card-content>
+          </mat-card>
+
+          <mat-card appearance="outlined">
+            <mat-card-header class="users-card-header">
+              <div>
+                <mat-card-title>Compliance Audit Log</mat-card-title>
+                <mat-card-subtitle>Immutable event trail across IAM, origination, servicing, and products</mat-card-subtitle>
+              </div>
+              <button
+                mat-stroked-button
+                type="button"
+                [disabled]="loadingAuditLogs()"
+                (click)="loadAuditLogs()"
+              >
+                {{ loadingAuditLogs() ? 'Loading...' : 'Refresh Audit Log' }}
+              </button>
+            </mat-card-header>
+            <mat-card-content class="table-wrapper">
+              <table mat-table [dataSource]="auditLogs()" [trackBy]="trackByAuditLog">
+                <ng-container matColumnDef="createdAt">
+                  <th mat-header-cell *matHeaderCellDef>Timestamp</th>
+                  <td mat-cell *matCellDef="let log">{{ log.createdAt | date: 'medium' }}</td>
+                </ng-container>
+
+                <ng-container matColumnDef="entity">
+                  <th mat-header-cell *matHeaderCellDef>Entity</th>
+                  <td mat-cell *matCellDef="let log">
+                    <span class="crm-mono">{{ log.entityType }} #{{ log.entityId }}</span>
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="action">
+                  <th mat-header-cell *matHeaderCellDef>Action</th>
+                  <td mat-cell *matCellDef="let log">
+                    <span class="crm-pill crm-pill--info">{{ log.action }}</span>
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="actor">
+                  <th mat-header-cell *matHeaderCellDef>Actor</th>
+                  <td mat-cell *matCellDef="let log">
+                    <span class="crm-mono">
+                      {{ log.actorUserId !== null ? 'User #' + log.actorUserId : 'System' }}
+                    </span>
+                  </td>
+                </ng-container>
+
+                <ng-container matColumnDef="changes">
+                  <th mat-header-cell *matHeaderCellDef>Transition / Details</th>
+                  <td mat-cell *matCellDef="let log">
+                    <div class="audit-diff crm-mono">
+                      <span>{{ formatAuditValue(log.oldValue) }} &rarr; {{ formatAuditValue(log.newValue) }}</span>
+                    </div>
+                  </td>
+                </ng-container>
+
+                <tr mat-header-row *matHeaderRowDef="auditColumns"></tr>
+                <tr mat-row *matRowDef="let row; columns: auditColumns"></tr>
+
+                <tr class="mat-row" *matNoDataRow>
+                  <td class="mat-cell crm-empty-state" [attr.colspan]="auditColumns.length">
+                    No audit log entries match the current filters.
+                  </td>
+                </tr>
+              </table>
+
+              <mat-paginator
+                [length]="totalAuditCount()"
+                [pageIndex]="auditPageIndex()"
+                [pageSize]="auditPageSize()"
+                [pageSizeOptions]="[10, 20, 50]"
+                (page)="onAuditPageChange($event)"
+                aria-label="Audit trail pagination"
               />
             </mat-card-content>
           </mat-card>

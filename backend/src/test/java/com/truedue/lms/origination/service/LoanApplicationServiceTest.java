@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -389,5 +390,40 @@ class LoanApplicationServiceTest {
         app.markSubmitted(FIXED_NOW);
         app.markUnderReview(reviewerId, "VERIFIED", 762, FIXED_NOW);
         return app;
+    }
+
+    @Test
+    void customerCanCancelSubmittedApplicationAndRecordAuditLog() {
+        LoanApplication app = draftApplication(55L, 11L, activeProduct(1L), 1L);
+        app.markSubmitted(FIXED_NOW);
+        AuthPrincipal owner = new AuthPrincipal(101L, "customer@truedue.test", Set.of("CUSTOMER"));
+
+        when(loanApplicationRepository.findWithProductById(55L)).thenReturn(Optional.of(app));
+        when(customerQueryService.findByUserId(101L))
+                .thenReturn(Optional.of(customerSummary(11L, 101L, "Aarav Sharma")));
+        when(loanApplicationRepository.save(app)).thenReturn(app);
+
+        LoanApplicationResponse cancelled = service.cancel(55L, owner);
+
+        verify(loanStateMachine).validateTransition(LoanStatus.SUBMITTED, LoanStatus.CANCELLED, RoleName.CUSTOMER);
+        assertThat(cancelled.status()).isEqualTo("CANCELLED");
+        verify(auditService).record("LOAN_APPLICATION", 55L, "CANCEL", "SUBMITTED", "CANCELLED");
+    }
+
+    @Test
+    void cancelRejectsUnderReviewApplicationTransition() {
+        LoanApplication underReview = underReviewApplication(55L, 11L, 201L);
+        AuthPrincipal owner = new AuthPrincipal(101L, "customer@truedue.test", Set.of("CUSTOMER"));
+
+        when(loanApplicationRepository.findWithProductById(55L)).thenReturn(Optional.of(underReview));
+        when(customerQueryService.findByUserId(101L))
+                .thenReturn(Optional.of(customerSummary(11L, 101L, "Aarav Sharma")));
+        doThrow(new com.truedue.lms.origination.statemachine.InvalidTransitionException(
+                LoanStatus.UNDER_REVIEW, LoanStatus.CANCELLED, RoleName.CUSTOMER))
+                .when(loanStateMachine)
+                .validateTransition(LoanStatus.UNDER_REVIEW, LoanStatus.CANCELLED, RoleName.CUSTOMER);
+
+        assertThatThrownBy(() -> service.cancel(55L, owner))
+                .isInstanceOf(com.truedue.lms.origination.statemachine.InvalidTransitionException.class);
     }
 }

@@ -36,6 +36,10 @@ import { LoanStatus } from '../../models/loan-application.model';
       --mat-chip-elevated-container-color: #ccfbf1;
       --mat-chip-label-text-color: #115e59;
     }
+    .status-chip--cancelled {
+      --mat-chip-elevated-container-color: #e2e8f0;
+      --mat-chip-label-text-color: #475569;
+    }
   `,
 })
 export class LoanStatusChipComponent {

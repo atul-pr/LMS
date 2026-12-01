@@ -93,6 +93,15 @@ public class LoanApplicationController {
         return ResponseEntity.ok(loanApplicationService.reject(id, principal, request.reason()));
     }
 
+    @PostMapping("/api/loan-applications/{id}/cancel")
+    @PreAuthorize("hasAnyRole('CUSTOMER', 'ADMIN')")
+    public ResponseEntity<LoanApplicationResponse> cancel(
+            @PathVariable Long id,
+            @AuthenticationPrincipal AuthPrincipal principal
+    ) {
+        return ResponseEntity.ok(loanApplicationService.cancel(id, principal));
+    }
+
     @GetMapping("/api/loan-applications/{id}")
     @PreAuthorize("hasAnyRole('CUSTOMER', 'LOAN_OFFICER', 'APPROVER', 'ADMIN')")
     public ResponseEntity<LoanApplicationResponse> getById(

@@ -106,6 +106,17 @@
                 Submit
               </button>
             }
+            @if (canCancel(app)) {
+              <button
+                mat-button
+                color="warn"
+                type="button"
+                [disabled]="loading()"
+                (click)="cancelApplication(app)"
+              >
+                Cancel
+              </button>
+            }
             <button mat-button type="button" [disabled]="loading()" (click)="viewHistory(app)">
               History
             </button>

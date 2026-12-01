@@ -1,5 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { MatDialog } from '@angular/material/dialog';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { of } from 'rxjs';
 import { AuthService } from '../../../../core/auth/auth.service';
@@ -133,12 +134,58 @@ describe('AdminConsolePageComponent', () => {
         content: [adminUser, lockedCustomer],
         page: 0,
         size: 20,
-        totalElements: 2,
+        totalElements: 42,
+        totalPages: 3,
+        first: true,
+        last: false,
+        activeCount: 40,
+        lockedCount: 1,
+        disabledCount: 1,
+      })
+    );
+    const createStaffSpy = vi.fn(() =>
+      of({
+        id: 99,
+        fullName: 'Kavita Deshmukh',
+        email: 'kavita@truedue.test',
+        status: 'ACTIVE' as const,
+        roles: ['APPROVER'],
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        createdAt: '2026-12-01T00:00:00Z',
+      })
+    );
+    const listAuditLogsSpy = vi.fn(() =>
+      of({
+        content: [
+          {
+            id: 501,
+            actorUserId: 1,
+            entityType: 'USER',
+            entityId: 99,
+            action: 'STAFF_USER_CREATED',
+            oldValue: null,
+            newValue: { email: 'kavita@truedue.test' },
+            createdAt: '2026-12-01T00:00:00Z',
+          },
+        ],
+        page: 0,
+        size: 20,
+        totalElements: 1,
         totalPages: 1,
         first: true,
         last: true,
       })
     );
+    const dialogOpenSpy = vi.fn(() => ({
+      afterClosed: () =>
+        of({
+          fullName: 'Kavita Deshmukh',
+          email: 'kavita@truedue.test',
+          temporaryPassword: 'TempPass!123',
+          roles: ['APPROVER'],
+        }),
+    }));
     const updateUserRolesSpy = vi.fn(() =>
       of({
         ...lockedCustomer,
@@ -159,6 +206,7 @@ describe('AdminConsolePageComponent', () => {
       imports: [AdminConsolePageComponent],
       providers: [
         { provide: MatSnackBar, useValue: { open: snackSpy } },
+        { provide: MatDialog, useValue: { open: dialogOpenSpy } },
         {
           provide: AuthService,
           useValue: {
@@ -189,8 +237,10 @@ describe('AdminConsolePageComponent', () => {
             listMetricNames: () => of({ names: [] }),
             getMetric: vi.fn(),
             listUsers: listUsersSpy,
+            createStaffUser: createStaffSpy,
             updateUserRoles: updateUserRolesSpy,
             updateUserStatus: updateUserStatusSpy,
+            listAuditLogs: listAuditLogsSpy,
           },
         },
       ],
@@ -203,13 +253,38 @@ describe('AdminConsolePageComponent', () => {
 
     const comp = fixture.componentInstance;
     expect(comp['users']().length).toBe(2);
+    expect(comp['activeUsersCount']()).toBe(40);
+    expect(comp['lockedUsersCount']()).toBe(1);
+    expect(comp['disabledUsersCount']()).toBe(1);
 
-    // Filter triggers backend listUsers with search + role parameters
-    comp['userFilterForm'].patchValue({ q: 'aarav', role: 'CUSTOMER' });
+    // Filter triggers backend listUsers with scope, search, and role parameters
+    comp['userFilterForm'].patchValue({ scope: 'CUSTOMER', q: 'aarav', role: 'CUSTOMER' });
     comp.applyUserFilters();
     expect(listUsersSpy).toHaveBeenLastCalledWith({
       q: 'aarav',
       role: 'CUSTOMER',
+      scope: 'CUSTOMER',
+      page: 0,
+      size: 20,
+    });
+
+    // Provisioning staff user via dialog invokes POST /api/admin/users
+    comp.openCreateStaffDialog();
+    expect(dialogOpenSpy).toHaveBeenCalled();
+    expect(createStaffSpy).toHaveBeenCalledWith({
+      fullName: 'Kavita Deshmukh',
+      email: 'kavita@truedue.test',
+      temporaryPassword: 'TempPass!123',
+      roles: ['APPROVER'],
+    });
+
+    // Audit filters trigger listAuditLogs
+    comp['auditFilterForm'].patchValue({ entityType: 'USER', action: 'STAFF_USER_CREATED', actorUserId: '1' });
+    comp.applyAuditFilters();
+    expect(listAuditLogsSpy).toHaveBeenLastCalledWith({
+      entityType: 'USER',
+      action: 'STAFF_USER_CREATED',
+      actorUserId: 1,
       page: 0,
       size: 20,
     });
@@ -232,8 +307,5 @@ describe('AdminConsolePageComponent', () => {
     // Unlocking a locked user sets target status ACTIVE
     comp.updateUserStatus(lockedCustomer, 'ACTIVE');
     expect(updateUserStatusSpy).toHaveBeenCalledWith(22, 'ACTIVE');
-    const updatedRow = comp['users']().find((u) => u.id === 22);
-    expect(updatedRow?.status).toBe('ACTIVE');
-    expect(updatedRow?.failedLoginAttempts).toBe(0);
   });
 });

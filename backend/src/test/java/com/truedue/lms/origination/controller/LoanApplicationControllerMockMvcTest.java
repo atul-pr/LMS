@@ -295,6 +295,24 @@ class LoanApplicationControllerMockMvcTest {
                 .andExpect(jsonPath("$.code").value("ACCESS_DENIED"));
     }
 
+    @Test
+    void customerCanCancelOwnApplicationWhileOfficerIsForbidden() throws Exception {
+        String customerToken = issueToken(101L, "customer@truedue.test", RoleName.CUSTOMER);
+        String officerToken = issueToken(201L, "officer@truedue.test", RoleName.LOAN_OFFICER);
+
+        mockMvc.perform(post("/api/loan-applications/55/cancel")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + officerToken))
+                .andExpect(status().isForbidden());
+
+        when(loanApplicationService.cancel(eq(55L), any(AuthPrincipal.class)))
+                .thenReturn(sampleResponse(55L, "CANCELLED", 2L));
+
+        mockMvc.perform(post("/api/loan-applications/55/cancel")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
     private LoanApplicationResponse sampleResponse(Long id, String status, Long version) {
         Instant now = Instant.parse("2026-11-29T12:00:00Z");
         return new LoanApplicationResponse(

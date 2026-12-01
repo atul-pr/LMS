@@ -17,6 +17,8 @@ public record TransitionRule(
     // Single source of truth for allowed origination transitions and permitted roles.
     public static final List<TransitionRule> RULES = List.of(
             new TransitionRule(LoanStatus.DRAFT, LoanStatus.SUBMITTED, Set.of(RoleName.CUSTOMER)),
+            new TransitionRule(LoanStatus.DRAFT, LoanStatus.CANCELLED, Set.of(RoleName.CUSTOMER, RoleName.ADMIN)),
+            new TransitionRule(LoanStatus.SUBMITTED, LoanStatus.CANCELLED, Set.of(RoleName.CUSTOMER, RoleName.ADMIN)),
             new TransitionRule(LoanStatus.SUBMITTED, LoanStatus.UNDER_REVIEW, Set.of(RoleName.LOAN_OFFICER, RoleName.ADMIN)),
             new TransitionRule(LoanStatus.UNDER_REVIEW, LoanStatus.APPROVED, Set.of(RoleName.APPROVER, RoleName.ADMIN)),
             new TransitionRule(LoanStatus.UNDER_REVIEW, LoanStatus.REJECTED, Set.of(RoleName.APPROVER, RoleName.ADMIN)),

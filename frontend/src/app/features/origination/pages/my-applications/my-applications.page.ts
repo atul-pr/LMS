@@ -3,6 +3,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { ChangeDetectionStrategy, Component, OnInit, computed, inject, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatCardModule } from '@angular/material/card';
+import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatProgressSpinnerModule } from '@angular/material/progress-spinner';
@@ -11,6 +12,7 @@ import { MatSnackBar } from '@angular/material/snack-bar';
 import { MatTableModule } from '@angular/material/table';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
+import { ConfirmCancelDialogComponent } from '../../components/confirm-cancel-dialog/confirm-cancel-dialog.component';
 import { LoanStatusChipComponent } from '../../components/loan-status-chip/loan-status-chip.component';
 import { AuditLogEntry } from '../../models/audit-log.model';
 import { LoanApplication, LoanStatus } from '../../models/loan-application.model';
@@ -38,6 +40,7 @@ import { LoanApplicationService } from '../../services/loan-application.service'
 })
 export class MyApplicationsPageComponent implements OnInit {
   private readonly applicationService = inject(LoanApplicationService);
+  private readonly dialog = inject(MatDialog, { optional: true });
   private readonly snackBar = inject(MatSnackBar);
 
   protected readonly trackByApplication = (_index: number, item: LoanApplication): number =>
@@ -61,6 +64,7 @@ export class MyApplicationsPageComponent implements OnInit {
     'UNDER_REVIEW',
     'APPROVED',
     'REJECTED',
+    'CANCELLED',
   ];
 
   protected readonly applications = signal<LoanApplication[]>([]);
@@ -116,6 +120,42 @@ export class MyApplicationsPageComponent implements OnInit {
       .pipe(finalize(() => this.loading.set(false)))
       .subscribe((updated) => {
         this.snackBar.open(`Application ${updated.applicationNumber} submitted.`, 'Dismiss', {
+          duration: 4000,
+        });
+        this.loadApplications();
+      });
+  }
+
+  canCancel(application: LoanApplication): boolean {
+    return application.status === 'DRAFT' || application.status === 'SUBMITTED';
+  }
+
+  cancelApplication(application: LoanApplication): void {
+    if (!this.canCancel(application) || this.loading() || !this.applicationService.cancel) {
+      return;
+    }
+    if (!this.dialog) {
+      this.performCancel(application);
+      return;
+    }
+    const ref = this.dialog.open<ConfirmCancelDialogComponent, LoanApplication, boolean>(
+      ConfirmCancelDialogComponent,
+      { data: application }
+    );
+    ref.afterClosed().subscribe((confirmed) => {
+      if (confirmed) {
+        this.performCancel(application);
+      }
+    });
+  }
+
+  private performCancel(application: LoanApplication): void {
+    this.loading.set(true);
+    this.applicationService
+      .cancel(application.id)
+      .pipe(finalize(() => this.loading.set(false)))
+      .subscribe((updated) => {
+        this.snackBar.open(`Application ${updated.applicationNumber} cancelled.`, 'Dismiss', {
           duration: 4000,
         });
         this.loadApplications();

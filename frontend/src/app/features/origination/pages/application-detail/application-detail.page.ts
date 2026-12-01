@@ -11,6 +11,7 @@ import { Observable, finalize, forkJoin } from 'rxjs';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { triggerBlobDownload } from '../../../../shared/utils/file-download.util';
 import { LoanService } from '../../../loan/services/loan.service';
+import { ConfirmCancelDialogComponent } from '../../components/confirm-cancel-dialog/confirm-cancel-dialog.component';
 import {
   DecisionDialogComponent,
   DecisionDialogData,
@@ -76,6 +77,14 @@ export class ApplicationDetailPageComponent implements OnInit {
       this.authService.hasAnyRole(['LOAN_OFFICER', 'APPROVER', 'ADMIN'])
   );
 
+  protected readonly canCancel = computed(() => {
+    const status = this.application()?.status;
+    return (
+      (status === 'DRAFT' || status === 'SUBMITTED') &&
+      this.authService.hasAnyRole(['CUSTOMER', 'ADMIN'])
+    );
+  });
+
   protected readonly canDownloadSanctionLetter = computed(() => {
     const status = this.application()?.status;
     return status === 'APPROVED' || status === 'DISBURSED';
@@ -113,6 +122,26 @@ export class ApplicationDetailPageComponent implements OnInit {
       this.applicationService.submit(app.id),
       (updated) => `Application ${updated.applicationNumber} submitted.`
     );
+  }
+
+  cancelApplication(): void {
+    const app = this.application();
+    if (!app || !this.canCancel() || this.actionInProgress() || !this.applicationService.cancel) {
+      return;
+    }
+    const ref = this.dialog.open<ConfirmCancelDialogComponent, LoanApplication, boolean>(
+      ConfirmCancelDialogComponent,
+      { data: app }
+    );
+    ref.afterClosed().subscribe((confirmed) => {
+      if (!confirmed) {
+        return;
+      }
+      this.executeAction(
+        this.applicationService.cancel(app.id),
+        (updated) => `Application ${updated.applicationNumber} cancelled.`
+      );
+    });
   }
 
   startReview(): void {

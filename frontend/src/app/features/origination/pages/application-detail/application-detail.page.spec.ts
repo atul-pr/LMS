@@ -171,4 +171,24 @@ describe('ApplicationDetailPageComponent', () => {
 
     expect(downloadSpy).toHaveBeenCalledWith(55);
   });
+
+  it('cancels SUBMITTED application after dialog confirmation', async () => {
+    const cancelSpy = vi.fn(() => of(buildApp('CANCELLED')));
+    const fixture = await setup(['CUSTOMER'], 'SUBMITTED');
+    const dialog = TestBed.inject(MatDialog) as unknown as { open: ReturnType<typeof vi.fn> };
+    dialog.open.mockReturnValue({ afterClosed: () => of(true) });
+    const appService = TestBed.inject(LoanApplicationService) as unknown as {
+      cancel: ReturnType<typeof vi.fn>;
+    };
+    appService.cancel = cancelSpy;
+
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Cancel Application');
+
+    fixture.componentInstance.cancelApplication();
+    fixture.detectChanges();
+
+    expect(dialog.open).toHaveBeenCalled();
+    expect(cancelSpy).toHaveBeenCalledWith(55);
+  });
 });

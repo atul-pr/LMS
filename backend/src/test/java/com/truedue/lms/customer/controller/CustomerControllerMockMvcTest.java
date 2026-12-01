@@ -184,6 +184,36 @@ class CustomerControllerMockMvcTest {
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
+    @Test
+    void staffCanListCustomerDirectoryWhileCustomerReceives403() throws Exception {
+        String customerToken = issueToken(101L, "customer@truedue.test", RoleName.CUSTOMER);
+        String officerToken = issueToken(201L, "officer@truedue.test", RoleName.LOAN_OFFICER);
+        String approverToken = issueToken(301L, "approver@truedue.test", RoleName.APPROVER);
+
+        mockMvc.perform(get("/api/customers")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + customerToken))
+                .andExpect(status().isForbidden());
+
+        when(customerService.listCustomers(eq("aarav"), eq(com.truedue.lms.customer.entity.KycStatus.PENDING), any()))
+                .thenReturn(new com.truedue.lms.common.dto.PagedResponse<>(
+                        java.util.List.of(sampleResponse(11L, 101L)), 0, 20, 1, 1, true, true
+                ));
+
+        mockMvc.perform(get("/api/customers")
+                        .param("q", "aarav")
+                        .param("kycStatus", "PENDING")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + officerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.content[0].email").value("aarav.mehta@truedue.test"));
+
+        mockMvc.perform(get("/api/customers")
+                        .param("q", "aarav")
+                        .param("kycStatus", "PENDING")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + approverToken))
+                .andExpect(status().isOk());
+    }
+
     private CustomerProfileResponse sampleResponse(Long id, Long userId) {
         Instant now = Instant.parse("2026-11-29T12:00:00Z");
         return new CustomerProfileResponse(

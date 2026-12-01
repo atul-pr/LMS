@@ -8,7 +8,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.truedue.lms.audit.service.AuditService;
+import com.truedue.lms.auth.dto.AdminUserDirectoryResponse;
 import com.truedue.lms.auth.dto.AdminUserResponse;
+import com.truedue.lms.auth.dto.AdminUserScope;
+import com.truedue.lms.auth.dto.CreateStaffUserRequest;
 import com.truedue.lms.auth.entity.Role;
 import com.truedue.lms.auth.entity.RoleName;
 import com.truedue.lms.auth.entity.User;
@@ -17,8 +20,8 @@ import com.truedue.lms.auth.exception.ResourceNotFoundException;
 import com.truedue.lms.auth.repository.RoleRepository;
 import com.truedue.lms.auth.repository.UserRepository;
 import com.truedue.lms.auth.security.AuthPrincipal;
-import com.truedue.lms.common.dto.PagedResponse;
 import com.truedue.lms.common.exception.BadRequestException;
+import com.truedue.lms.common.exception.ConflictException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -37,6 +40,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -53,24 +57,46 @@ class AdminUserServiceTest {
     @Mock
     private AuditService auditService;
 
+    @Mock
+    private PasswordEncoder passwordEncoder;
+
+    @Mock
+    private ActiveLoanExposureLookup activeLoanExposureLookup;
+
     private AdminUserService adminUserService;
 
     @BeforeEach
     void setUp() {
         Clock fixedClock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
-        adminUserService = new AdminUserService(userRepository, roleRepository, auditService, fixedClock);
+        adminUserService = new AdminUserService(
+                userRepository,
+                roleRepository,
+                auditService,
+                passwordEncoder,
+                fixedClock
+        );
+        adminUserService.setActiveLoanExposureLookup(activeLoanExposureLookup);
     }
 
     @Test
     @SuppressWarnings("unchecked")
-    void listUsersReturnsMappedPageWithSortedRoles() {
+    void listUsersReturnsMappedPageWithSortedRolesAndGlobalCounts() {
         User alice = buildUser(10L, "alice@truedue.com", "Alice Rao", UserStatus.ACTIVE, Set.of(RoleName.LOAN_OFFICER, RoleName.APPROVER));
         when(userRepository.findAll(any(Specification.class), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(alice), PageRequest.of(0, 20), 1));
+                .thenReturn(new PageImpl<>(List.of(alice), PageRequest.of(0, 1), 12));
+        when(userRepository.count(any(Specification.class))).thenReturn(10L, 1L, 1L);
 
-        PagedResponse<AdminUserResponse> result = adminUserService.listUsers("alice", RoleName.APPROVER, PageRequest.of(0, 20));
+        AdminUserDirectoryResponse result = adminUserService.listUsers(
+                "alice",
+                RoleName.APPROVER,
+                AdminUserScope.STAFF,
+                PageRequest.of(0, 1)
+        );
 
-        assertThat(result.totalElements()).isEqualTo(1);
+        assertThat(result.totalElements()).isEqualTo(12);
+        assertThat(result.activeCount()).isEqualTo(10L);
+        assertThat(result.lockedCount()).isEqualTo(1L);
+        assertThat(result.disabledCount()).isEqualTo(1L);
         assertThat(result.content()).hasSize(1);
         AdminUserResponse row = result.content().get(0);
         assertThat(row.id()).isEqualTo(10L);
@@ -90,6 +116,63 @@ class AdminUserServiceTest {
         assertThatThrownBy(() -> adminUserService.listUsers(null, null, PageRequest.of(0, 20, Sort.by("passwordHash"))))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("Unsupported sort field");
+    }
+
+    @Test
+    void createStaffUserProvisionsActiveStaffAndAudits() {
+        AuthPrincipal adminActor = new AuthPrincipal(1L, "admin@truedue.com", Set.of("ROLE_ADMIN"));
+        Role officer = new Role(RoleName.LOAN_OFFICER, "Officer", FIXED_NOW);
+        Role approver = new Role(RoleName.APPROVER, "Approver", FIXED_NOW);
+        CreateStaffUserRequest request = new CreateStaffUserRequest(
+                "Kavita Deshmukh",
+                "Kavita.D@TrueDue.Test",
+                "TempPass!123",
+                Set.of(RoleName.LOAN_OFFICER, RoleName.APPROVER)
+        );
+
+        when(userRepository.existsByEmailIgnoreCase("kavita.d@truedue.test")).thenReturn(false);
+        when(roleRepository.findByNameIn(Set.of(RoleName.LOAN_OFFICER, RoleName.APPROVER)))
+                .thenReturn(List.of(officer, approver));
+        when(passwordEncoder.encode("TempPass!123")).thenReturn("$2a$encoded");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> {
+            User saved = invocation.getArgument(0);
+            ReflectionTestUtils.setField(saved, "id", 88L);
+            return saved;
+        });
+
+        AdminUserResponse created = adminUserService.createStaffUser(request, adminActor);
+
+        assertThat(created.id()).isEqualTo(88L);
+        assertThat(created.email()).isEqualTo("kavita.d@truedue.test");
+        assertThat(created.status()).isEqualTo("ACTIVE");
+        assertThat(created.roles()).containsExactly("APPROVER", "LOAN_OFFICER");
+        verify(auditService).record(
+                eq("USER"),
+                eq(88L),
+                eq("STAFF_USER_CREATED"),
+                eq(null),
+                any(Map.class)
+        );
+    }
+
+    @Test
+    void createStaffUserRejectsDuplicateEmailAndCustomerOnlyRole() {
+        AuthPrincipal adminActor = new AuthPrincipal(1L, "admin@truedue.com", Set.of("ROLE_ADMIN"));
+
+        assertThatThrownBy(() -> adminUserService.createStaffUser(
+                new CreateStaffUserRequest("Retail Only", "r@truedue.test", "TempPass!123", Set.of(RoleName.CUSTOMER)),
+                adminActor
+        ))
+                .isInstanceOf(BadRequestException.class)
+                .hasMessageContaining("staff role");
+
+        when(userRepository.existsByEmailIgnoreCase("dup@truedue.test")).thenReturn(true);
+        assertThatThrownBy(() -> adminUserService.createStaffUser(
+                new CreateStaffUserRequest("Dup", "dup@truedue.test", "TempPass!123", Set.of(RoleName.LOAN_OFFICER)),
+                adminActor
+        ))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("already registered");
     }
 
     @Test
@@ -158,13 +241,19 @@ class AdminUserServiceTest {
     }
 
     @Test
-    void updateUserStatusPreventsSelfDisableAndHandlesMissingUser() {
+    void updateUserStatusPreventsSelfDisableBlocksActiveLoansAndHandlesMissingUser() {
         AuthPrincipal adminActor = new AuthPrincipal(1L, "admin@truedue.com", Set.of("ROLE_ADMIN"));
 
         assertThatThrownBy(() -> adminUserService.updateUserStatus(1L, UserStatus.DISABLED, adminActor))
                 .isInstanceOf(BadRequestException.class)
                 .hasMessageContaining("disable their own account");
 
+        when(activeLoanExposureLookup.hasActiveLoansForUser(55L)).thenReturn(true);
+        assertThatThrownBy(() -> adminUserService.updateUserStatus(55L, UserStatus.DISABLED, adminActor))
+                .isInstanceOf(ConflictException.class)
+                .hasMessageContaining("active or delinquent loans");
+
+        when(activeLoanExposureLookup.hasActiveLoansForUser(999L)).thenReturn(false);
         when(userRepository.findWithRolesById(999L)).thenReturn(Optional.empty());
         assertThatThrownBy(() -> adminUserService.updateUserStatus(999L, UserStatus.DISABLED, adminActor))
                 .isInstanceOf(ResourceNotFoundException.class);

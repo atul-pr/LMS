@@ -1,7 +1,9 @@
 package com.truedue.lms.loanaccount.repository;
 
 import com.truedue.lms.loanaccount.entity.LoanAccount;
+import com.truedue.lms.loanaccount.entity.LoanAccountStatus;
 import jakarta.persistence.LockModeType;
+import java.util.Collection;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
@@ -19,4 +21,6 @@ public interface LoanAccountRepository
     Optional<LoanAccount> findByApplicationId(Long applicationId);
 
     boolean existsByApplicationId(Long applicationId);
+
+    boolean existsByCustomerIdAndStatusIn(Long customerId, Collection<LoanAccountStatus> statuses);
 }

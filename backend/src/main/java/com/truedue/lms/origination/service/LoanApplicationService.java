@@ -232,6 +232,24 @@ public class LoanApplicationService {
         return toResponse(saved);
     }
 
+    @Transactional
+    public LoanApplicationResponse cancel(Long id, AuthPrincipal principal) {
+        LoanApplication application = requireApplication(id);
+        boolean isAdmin = principal != null && principal.roles().contains(RoleName.ADMIN.name());
+        if (!isAdmin) {
+            CustomerSummary callerCustomer = requireCustomerForUser(principal != null ? principal.userId() : null);
+            verifyCustomerOwnership(application, callerCustomer);
+        }
+
+        LoanStatus previousStatus = application.getStatus();
+        enforceTransition(previousStatus, LoanStatus.CANCELLED, principal);
+
+        application.markCancelled(Instant.now(clock));
+        LoanApplication saved = loanApplicationRepository.save(application);
+        auditService.record(AUDIT_ENTITY_TYPE, saved.getId(), "CANCEL", previousStatus.name(), saved.getStatus().name());
+        return toResponse(saved);
+    }
+
     /**
      * Transitions an APPROVED application to DISBURSED inside the caller's disbursement transaction.
      */

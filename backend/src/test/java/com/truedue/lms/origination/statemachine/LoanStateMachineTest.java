@@ -162,6 +162,16 @@ class LoanStateMachineTest {
     }
 
     @Test
+    void draftAndSubmittedCanBeCancelledByCustomerOrAdminOnly() {
+        assertTrue(loanStateMachine.canTransition(LoanStatus.DRAFT, LoanStatus.CANCELLED, RoleName.CUSTOMER));
+        assertTrue(loanStateMachine.canTransition(LoanStatus.SUBMITTED, LoanStatus.CANCELLED, RoleName.CUSTOMER));
+        assertTrue(loanStateMachine.canTransition(LoanStatus.SUBMITTED, LoanStatus.CANCELLED, RoleName.ADMIN));
+        assertInvalidTransition(LoanStatus.DRAFT, LoanStatus.CANCELLED, RoleName.LOAN_OFFICER);
+        assertInvalidTransition(LoanStatus.UNDER_REVIEW, LoanStatus.CANCELLED, RoleName.CUSTOMER);
+        assertInvalidTransition(LoanStatus.APPROVED, LoanStatus.CANCELLED, RoleName.ADMIN);
+    }
+
+    @Test
     void loanApplicationStateMachineValidatesTransitionsAndRoles() {
         LoanApplicationStateMachine appStateMachine = new LoanApplicationStateMachine();
 

@@ -48,6 +48,10 @@ export class LoanApplicationService {
     return this.http.post<LoanApplication>(`${this.baseUrl}/${id}/reject`, { reason });
   }
 
+  cancel(id: number): Observable<LoanApplication> {
+    return this.http.post<LoanApplication>(`${this.baseUrl}/${id}/cancel`, {});
+  }
+
   getById(id: number): Observable<LoanApplication> {
     return this.http.get<LoanApplication>(`${this.baseUrl}/${id}`);
   }
